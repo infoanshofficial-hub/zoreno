@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "315803761947",
+    "project_id": "zeraai-ans",
+    "storage_bucket": "zeraai-ans.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:315803761947:android:1be48aacfce3a0d878a7be",
+        "android_client_info": {
+          "package_name": "com.zoreno.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "315803761947-alchv9dlc658kshvsh26po691lm8f03r.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.zoreno.app",
+            "certificate_hash": "d22b68be878953e356be3f3fc0ba802cb689fd63"
+          }
+        },
+        {
+          "client_id": "315803761947-tmmgpr31drlu961n4pmo3h24c27alotv.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCx1WacjaoNsR2tm4wUbjYuLzgG8_pSXIw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "315803761947-tmmgpr31drlu961n4pmo3h24c27alotv.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
