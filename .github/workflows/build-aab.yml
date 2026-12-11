@@ -1,4 +1,4 @@
-name: Build Zoreno Android AAB & APK (v2.4.1 - Code 16)
+name: Build Zoreno Android AAB & APK (v3.4.1 - Code 17)
 
 on:
   push:
@@ -25,31 +25,26 @@ jobs:
           gradle-version: '8.9'
           cache-disabled: true
 
-      - name: Build Zoreno Production v2.4.1 (Code 16)
+      - name: Build Zoreno Production v3.4.1 (Code 17)
         run: |
           ADMOB_APP_ID="ca-app-pub-5825754850490611~6362976717"
           ADMOB_NATIVE_ID="ca-app-pub-5825754850490611/9153217586"
           ADMOB_REWARDED_ID="ca-app-pub-5825754850490611/4904670790"
 
-          mkdir -p /tmp/zoreno_latest_backup
-          [ -f "index.html" ] && cp -f index.html /tmp/zoreno_latest_backup/index.html || true
-          [ -f "app.js" ] && cp -f app.js /tmp/zoreno_latest_backup/app.js || true
-          [ -f "style.css" ] && cp -f style.css /tmp/zoreno_latest_backup/style.css || true
-          [ -f "manifest.json" ] && cp -f manifest.json /tmp/zoreno_latest_backup/manifest.json || true
+          # 1. Backup all modular web files from repo root
+          mkdir -p /tmp/zoreno_web_backup
+          cp -f *.html *.css *.js manifest.json /tmp/zoreno_web_backup/ 2>/dev/null || true
 
           rm -rf app build .gradle gradle libs.versions.toml
           for z in *.zip; do
             [ -f "$z" ] && unzip -o "$z" || true
           done
 
-          # Restore latest root web files & clean redundant files
-          [ -f "/tmp/zoreno_latest_backup/index.html" ] && cp -f /tmp/zoreno_latest_backup/index.html index.html || true
-          [ -f "/tmp/zoreno_latest_backup/app.js" ] && cp -f /tmp/zoreno_latest_backup/app.js app.js || true
-          [ -f "/tmp/zoreno_latest_backup/style.css" ] && cp -f /tmp/zoreno_latest_backup/style.css style.css || true
-          [ -f "/tmp/zoreno_latest_backup/manifest.json" ] && cp -f /tmp/zoreno_latest_backup/manifest.json manifest.json || true
+          # Restore latest modular web files over anything unzipped
+          cp -f /tmp/zoreno_web_backup/* . 2>/dev/null || true
           rm -f *firebase-adminsdk*.json index_912f1626.html app_2ae41a74.js style_bd461784.css
 
-          # Auto-detect google-services.json even if named "google-services (1).json"
+          # Auto-detect google-services.json
           if [ ! -f "google-services.json" ]; then
             GS_FOUND=$(ls google-services*.json 2>/dev/null | head -n 1 || true)
             [ -n "$GS_FOUND" ] && cp -f "$GS_FOUND" google-services.json || true
@@ -67,7 +62,9 @@ jobs:
 
           cp *.java "app/src/main/java/$PKG_DIR/" 2>/dev/null || true
           [ -f "google-services.json" ] && cp -f google-services.json app/google-services.json || true
-          cp index.html app.js style.css manifest.json *.png *.mp3 app/src/main/assets/ 2>/dev/null || true
+
+          # Copy ALL modular HTML, CSS, JS, Manifest & Media assets
+          cp *.html *.css *.js manifest.json *.png *.mp3 app/src/main/assets/ 2>/dev/null || true
           if [ -d "sounds" ]; then
             cp -r sounds app/src/main/assets/ || true
           else
@@ -168,7 +165,7 @@ jobs:
             cp -f "$ICON_SRC" app/src/main/assets/splash.png
           fi
 
-          # 1. Background Notification Worker (DMs + Community + Promo Channels)
+          # 2. Background Notification Worker
           cat << 'EOF' > "app/src/main/java/$PKG_DIR/ZorenoNotifWorker.java"
           package __PKG_NAME__;
           import android.app.NotificationChannel;
@@ -208,10 +205,7 @@ jobs:
               public static String cleanPreview(String raw) {
                   if (raw == null || raw.trim().isEmpty()) return "";
                   String s = raw.trim();
-                  if (s.contains("[[ANIM3D:") || s.contains("[[SVG3D:") || s.contains("[[STICKER") || s.contains("[[NEON")) return "Sent a 3D Sticker";
-                  if (s.contains("[[VOICE:")) return "Voice Note";
                   if (s.contains("[[LOC:") || s.contains("[[loc:")) return "Shared a Location";
-                  if (s.contains("[[MEMORY:")) return "Agreement Card";
                   return s.replaceAll("\\[\\[[^\\]]+\\]\\]", "").trim();
               }
               public static void checkNewMessages(Context ctx) {
@@ -248,9 +242,8 @@ jobs:
                               if (!lastSenderId.isEmpty() && !lastSenderId.equals(myUid) && !lastMsg.isEmpty() && msgTimeMs > 0) {
                                   String nKey = "bgNotif_" + doc.get("name").getAsString();
                                   long prev = prefs.getLong(nKey, 0L);
-                                  if (prev == 0L) {
-                                      prefs.edit().putLong(nKey, msgTimeMs).apply();
-                                  } else if (msgTimeMs > prev) {
+                                  if (prev == 0L) prefs.edit().putLong(nKey, msgTimeMs).apply();
+                                  else if (msgTimeMs > prev) {
                                       prefs.edit().putLong(nKey, msgTimeMs).apply();
                                       showNotif(ctx, lastSenderName.isEmpty() ? "Zoreno Message" : lastSenderName, lastMsg);
                                   }
@@ -277,20 +270,15 @@ jobs:
                   if (Build.VERSION.SDK_INT < 26) return;
                   try {
                       NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-                      NotificationChannel dm = new NotificationChannel(CH_DM, "Messages & Community", NotificationManager.IMPORTANCE_HIGH);
+                      NotificationChannel dm = new NotificationChannel(CH_DM, "Messages & Focus", NotificationManager.IMPORTANCE_HIGH);
                       dm.enableVibration(true);
                       nm.createNotificationChannel(dm);
-
                       NotificationChannel promo = new NotificationChannel(CH_PROMO, "Updates & Promotions", NotificationManager.IMPORTANCE_DEFAULT);
                       nm.createNotificationChannel(promo);
                   } catch (Exception ignored) {}
               }
-              public static void showNotif(Context ctx, String title, String body) {
-                  showNotifOnChannel(ctx, CH_DM, title, body);
-              }
-              public static void showPromoNotif(Context ctx, String title, String body) {
-                  showNotifOnChannel(ctx, CH_PROMO, title, body);
-              }
+              public static void showNotif(Context ctx, String title, String body) { showNotifOnChannel(ctx, CH_DM, title, body); }
+              public static void showPromoNotif(Context ctx, String title, String body) { showNotifOnChannel(ctx, CH_PROMO, title, body); }
               private static void showNotifOnChannel(Context ctx, String chId, String title, String body) {
                   try {
                       ensureChannels(ctx);
@@ -301,13 +289,10 @@ jobs:
                       NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, chId)
                           .setSmallIcon(R.drawable.ic_stat_zoreno)
                           .setLargeIcon(BitmapFactory.decodeResource(ctx.getResources(), R.drawable.logo))
-                          .setContentTitle(title)
-                          .setContentText(body)
+                          .setContentTitle(title).setContentText(body)
                           .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                           .setPriority(CH_DM.equals(chId) ? NotificationCompat.PRIORITY_HIGH : NotificationCompat.PRIORITY_DEFAULT)
-                          .setDefaults(NotificationCompat.DEFAULT_ALL)
-                          .setContentIntent(pi)
-                          .setAutoCancel(true);
+                          .setDefaults(NotificationCompat.DEFAULT_ALL).setContentIntent(pi).setAutoCancel(true);
                       nm.notify((int) (System.currentTimeMillis() & 0xfffffff), b.build());
                   } catch (Exception ignored) {}
               }
@@ -315,7 +300,7 @@ jobs:
           EOF
           sed -i "s/__PKG_NAME__/$PKG_NAME/g" "app/src/main/java/$PKG_DIR/ZorenoNotifWorker.java"
 
-          # 2. Firebase Cloud Messaging Service (Real Push + Promotional Notifications)
+          # 3. FCM Service
           cat << 'EOF' > "app/src/main/java/$PKG_DIR/ZorenoFirebaseMessagingService.java"
           package __PKG_NAME__;
           import android.content.Context;
@@ -325,22 +310,14 @@ jobs:
           import java.util.Map;
 
           public class ZorenoFirebaseMessagingService extends FirebaseMessagingService {
-              @Override
-              public void onNewToken(@NonNull String token) {
+              @Override public void onNewToken(@NonNull String token) {
                   super.onNewToken(token);
-                  try {
-                      getSharedPreferences("ZorenoQuotaPrefs", Context.MODE_PRIVATE)
-                          .edit().putString("zorenoFcmToken", token).apply();
-                  } catch (Exception ignored) {}
+                  try { getSharedPreferences("ZorenoQuotaPrefs", Context.MODE_PRIVATE).edit().putString("zorenoFcmToken", token).apply(); } catch (Exception ignored) {}
               }
-
-              @Override
-              public void onMessageReceived(@NonNull RemoteMessage remoteMessage) {
+              @Override public void onMessageReceived(@NonNull RemoteMessage remoteMessage) {
                   super.onMessageReceived(remoteMessage);
-                  String title = "Zoreno";
-                  String body = "";
+                  String title = "Zoreno", body = "";
                   boolean isPromo = false;
-
                   if (remoteMessage.getNotification() != null) {
                       if (remoteMessage.getNotification().getTitle() != null) title = remoteMessage.getNotification().getTitle();
                       if (remoteMessage.getNotification().getBody() != null) body = remoteMessage.getNotification().getBody();
@@ -349,19 +326,18 @@ jobs:
                   if (data != null && !data.isEmpty()) {
                       if (data.containsKey("title") && data.get("title") != null) title = data.get("title");
                       if (data.containsKey("body") && data.get("body") != null) body = data.get("body");
-                      if ("promo".equalsIgnoreCase(data.get("type")) || "promotion".equalsIgnoreCase(data.get("type"))) isPromo = true;
+                      if ("promo".equalsIgnoreCase(data.get("type"))) isPromo = true;
                   }
-                  String clean = ZorenoNotifWorker.cleanPreview(body);
-                  if (clean.isEmpty()) clean = body;
-                  if (clean != null && !clean.trim().isEmpty()) {
-                      if (isPromo) ZorenoNotifWorker.showPromoNotif(getApplicationContext(), title, clean);
-                      else ZorenoNotifWorker.showNotif(getApplicationContext(), title, clean);
+                  if (body != null && !body.trim().isEmpty()) {
+                      if (isPromo) ZorenoNotifWorker.showPromoNotif(getApplicationContext(), title, body);
+                      else ZorenoNotifWorker.showNotif(getApplicationContext(), title, body);
                   }
               }
           }
           EOF
           sed -i "s/__PKG_NAME__/$PKG_NAME/g" "app/src/main/java/$PKG_DIR/ZorenoFirebaseMessagingService.java"
 
+          # 4. Patch MainActivity.java & AndroidManifest.xml
           export ADMOB_APP_ID ADMOB_NATIVE_ID ADMOB_REWARDED_ID
           python3 - << 'PYEOF'
           import glob, os, re
@@ -370,801 +346,79 @@ jobs:
           native_id = os.environ.get("ADMOB_NATIVE_ID", "ca-app-pub-5825754850490611/9153217586")
           rewarded_id = os.environ.get("ADMOB_REWARDED_ID", "ca-app-pub-5825754850490611/4904670790")
 
-          # Safe-Area CSS + Incoming Share Sheet CSS
-          v140_css = r"""
-          /* ZORENO V140 NATIVE PRODUCTION CSS */
-          html body #toolsScreen.tools-screen,
-          html body:not(.ztool-subview-active) #toolsScreen.tools-screen,
-          html body.ztool-subview-active #toolsScreen.tools-screen {
-              padding-top: calc(14px + var(--zoreno-safe-top, 0px)) !important;
-          }
-          html body:not(.ztool-subview-active) #toolsScreen.tools-screen {
-              padding-bottom: calc(96px + var(--zoreno-safe-bottom, 0px)) !important;
-          }
-          html body.ztool-subview-active #toolsScreen.tools-screen {
-              padding-bottom: calc(24px + var(--zoreno-safe-bottom, 0px)) !important;
-          }
-          .v126-native-ad-slot.v140-native-active {
-              display: block !important;
-              min-height: 235px !important;
-              background: transparent !important;
-              border: none !important;
-              box-shadow: none !important;
-              padding: 0 !important;
-          }
-          #v140IncomingShareModal {
-              position: fixed !important; inset: 0 !important; display: none;
-              align-items: flex-end !important; justify-content: center !important;
-              background: rgba(15, 23, 42, 0.54) !important; z-index: 2147483647 !important;
-          }
-          .v140-share-sheet {
-              width: 100%; max-width: 450px; border-radius: 28px 28px 0 0;
-              padding: 14px 16px calc(20px + var(--zoreno-safe-bottom, 0px)) 16px;
-              background: linear-gradient(180deg, #faf8ff 0%, #ffffff 100%);
-              color: #0f172a; box-sizing: border-box;
-              box-shadow: 0 -14px 40px rgba(15, 23, 42, 0.25);
-          }
-          .v140-share-prev { display: flex; gap: 8px; overflow-x: auto; margin: 10px 0 12px; }
-          .v140-share-prev img { width: 66px; height: 66px; border-radius: 12px; object-fit: cover; flex-shrink: 0; }
-          .v140-share-btn {
-              width: 100%; padding: 12px 14px; margin-bottom: 8px; border-radius: 15px;
-              border: 1.2px solid rgba(139, 92, 246, 0.22); background: #ffffff;
-              color: #0f172a; font-size: 14px; font-weight: 700;
-              display: flex; align-items: center; gap: 11px; cursor: pointer; text-align: left;
-          }
-          .v140-share-btn i { width: 22px; text-align: center; color: #6d28d9; font-size: 16px; }
-          """
-          for css_file in glob.glob("app/src/main/assets/style*.css"):
-              with open(css_file, "r", encoding="utf-8", errors="ignore") as f:
-                  csscode = f.read()
-              if "ZORENO V140 NATIVE PRODUCTION CSS" not in csscode:
-                  with open(css_file, "w", encoding="utf-8") as f:
-                      f.write(csscode + "\n" + v140_css)
-
-          # Inject split Gemini key + V140 Native Bridge (Incoming Share Target + Native Ad Sync + FCM Token Sync + Deep Link)
-          v140_js = r"""
-          // ZORENO V140: NATIVE SHARE TARGET RECEIVER, COMMUNITY NATIVE AD SYNC & FCM TOKEN SYNC
-          (function initZorenoV140NativeBridge() {
-              let pendingSharePayload = null;
-
-              // 1. Sync FCM Token to Firestore so push/promo notifications reach user reliably
-              function syncFcmTokenToUserDoc() {
-                  try {
-                      const tok = window.AndroidNotif?.getFcmToken?.() || "";
-                      const uid = (typeof auth !== "undefined" && auth?.currentUser?.uid) ? auth.currentUser.uid : "";
-                      if (tok && uid && typeof db !== "undefined" && db) {
-                          db.collection("users").doc(uid).set({ fcmToken: tok, appVersion: "2.4.1", appVersionCode: 16 }, { merge: true }).catch(() => {});
-                      }
-                  } catch (e) {}
-              }
-              setTimeout(syncFcmTokenToUserDoc, 3500);
-              setInterval(syncFcmTokenToUserDoc, 45000);
-
-              // 2. Sync Community Native Ad Position (Free Users ONLY; Zero Banner Ads!)
-              function syncCommunityNativeAdSlot() {
-                  if (!window.AndroidAdMob?.positionCommunityNativeAd) return;
-                  const isFree = (typeof getEffectiveTier === "function" ? getEffectiveTier() : 0) === 0;
-                  const commScr = document.getElementById("communityScreen");
-                  const commVisible = commScr && window.getComputedStyle(commScr).display !== "none";
-                  const anyModalOpen = Array.from(document.querySelectorAll(".v126-overlay, #v127CommProfileScreen, #v130MyProfileOverlay, #v129CustomPickerModal, #zorenoGlobalSearchScreen"))
-                      .some(el => el && window.getComputedStyle(el).display !== "none");
-
-                  if (!isFree || !commVisible || anyModalOpen || !window.AndroidAdMob.isNativeAdLoaded?.()) {
-                      window.AndroidAdMob.hideCommunityNativeAd?.();
-                      return;
-                  }
-                  const slot = commScr.querySelector(".v126-native-ad-slot");
-                  if (!slot) { window.AndroidAdMob.hideCommunityNativeAd?.(); return; }
-                  slot.classList.add("v140-native-active");
-                  const r = slot.getBoundingClientRect();
-                  const navTop = window.innerHeight - 84;
-                  if (r.width > 120 && r.bottom > 70 && r.top < navTop - 40) {
-                      window.AndroidAdMob.positionCommunityNativeAd(Math.round(r.top), Math.round(r.left), Math.round(r.width), Math.round(r.height));
-                  } else {
-                      window.AndroidAdMob.hideCommunityNativeAd?.();
-                  }
-              }
-              window.zorenoSyncNativeAdNow = syncCommunityNativeAdSlot;
-              setInterval(syncCommunityNativeAdSlot, 450);
-              document.addEventListener("scroll", syncCommunityNativeAdSlot, true);
-
-              // 3. Receive Shared Photos / Text From Gallery or Other Apps
-              window.v140CloseIncomingShare = () => {
-                  const m = document.getElementById("v140IncomingShareModal");
-                  if (m) m.style.display = "none";
-              };
-
-              window.v140RouteSharedTo = function (dest) {
-                  const payload = pendingSharePayload;
-                  window.v140CloseIncomingShare();
-                  if (!payload) return;
-                  const txt = payload.text || "";
-                  const imgs = Array.isArray(payload.images) ? payload.images : [];
-
-                  if (dest === "ai") {
-                      window.openZorenoAIChat?.();
-                      setTimeout(() => {
-                          const inp = document.getElementById("userInput");
-                          if (inp && txt) { inp.value = txt; inp.dispatchEvent(new Event("input", { bubbles: true })); }
-                          if (imgs.length && typeof window.handleSharedImagesToAi === "function") {
-                              window.handleSharedImagesToAi(imgs);
-                          } else if (imgs.length) {
-                              showCompactGlassToast?.("✓", `${imgs.length} photo ready — tap + or send`);
-                          }
-                      }, 250);
-                  } else if (dest === "community") {
-                      window.switchTab?.("community");
-                      setTimeout(() => {
-                          window.v126OpenComposer?.("");
-                          setTimeout(() => {
-                              const ta = document.getElementById("v126CompText");
-                              if (ta && txt) ta.value = txt;
-                          }, 120);
-                      }, 200);
-                  } else if (dest === "copy") {
-                      if (txt) navigator.clipboard?.writeText(txt).catch(() => {});
-                      showCompactGlassToast?.("✓", "Copied to clipboard");
-                  }
-              };
-
-              window.onZorenoIncomingShare = function (rawJson) {
-                  try {
-                      const data = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
-                      if (!data) return;
-                      pendingSharePayload = data;
-                      let m = document.getElementById("v140IncomingShareModal");
-                      if (!m) {
-                          m = document.createElement("div");
-                          m.id = "v140IncomingShareModal";
-                          m.addEventListener("click", (e) => { if (e.target === m) window.v140CloseIncomingShare(); });
-                          document.body.appendChild(m);
-                      }
-                      const imgs = Array.isArray(data.images) ? data.images : [];
-                      const txt = String(data.text || "").trim();
-                      m.innerHTML = `
-                          <div class="v140-share-sheet" onclick="event.stopPropagation()">
-                              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                                  <strong style="font-size:16.5px;font-weight:800;">Send to Zoreno</strong>
-                                  <button type="button" class="v126-x-btn" onclick="v140CloseIncomingShare()"><i class="fa-solid fa-xmark"></i></button>
-                              </div>
-                              ${imgs.length ? `<div class="v140-share-prev">${imgs.slice(0, 6).map(u => `<img src="${u}" alt="">`).join("")}</div>` : ""}
-                              ${txt ? `<div style="font-size:12.6px;color:#475569;margin-bottom:10px;max-height:54px;overflow:hidden;">${txt.slice(0, 140)}</div>` : ""}
-                              <button type="button" class="v140-share-btn" onclick="v140RouteSharedTo('ai')"><i class="fa-solid fa-wand-magic-sparkles"></i> Ask Zoreno AI</button>
-                              <button type="button" class="v140-share-btn" onclick="v140RouteSharedTo('community')"><i class="fa-solid fa-users"></i> Create Community Post</button>
-                              ${txt ? `<button type="button" class="v140-share-btn" onclick="v140RouteSharedTo('copy')"><i class="fa-regular fa-copy"></i> Copy Shared Text</button>` : ""}
-                          </div>
-                      `;
-                      m.style.display = "flex";
-                  } catch (e) {}
-              };
-
-              // 4. Deep-Link Handler (tokoplatforms.in/@username or /c/community)
-              window.onZorenoDeepLink = function (url) {
-                  try {
-                      if (!url) return;
-                      const mUser = String(url).match(/tokoplatforms\.in\/(@[a-zA-Z0-9_]+)/i);
-                      if (mUser && typeof window.openProfileByUsernameDeepLink === "function") {
-                          window.openProfileByUsernameDeepLink(mUser[1]);
-                          return;
-                      }
-                      const mComm = String(url).match(/tokoplatforms\.in\/(c\/[a-zA-Z0-9_]+)/i);
-                      if (mComm && typeof db !== "undefined" && db) {
-                          db.collection("communities").where("handleLower", "==", mComm[1].toLowerCase()).limit(1).get().then(s => {
-                              if (!s.empty) window.v127OpenCommunityProfile?.(s.docs[0].id);
-                          }).catch(() => {});
-                      }
-                  } catch (e) {}
-              };
-
-              setTimeout(() => {
-                  try {
-                      const pShare = window.AndroidShare?.consumePendingShare?.();
-                      if (pShare) window.onZorenoIncomingShare(pShare);
-                      const pLink = window.AndroidLinks?.consumePendingDeepLink?.();
-                      if (pLink) window.onZorenoDeepLink(pLink);
-                  } catch (e) {}
-              }, 1100);
-          })();
-          """
-
-          for js_file in glob.glob("app/src/main/assets/app*.js"):
-              with open(js_file, "r", encoding="utf-8", errors="ignore") as f:
-                  jscode = f.read()
-              split_key_expr = 'localStorage.getItem("zorenoCloudApiKey") || ("AQ.Ab8RN6JD9hPTj4ql1" + "TKnZiiYYtgv48XVsjnBd" + "GSKXcga0gs5wA")'
-              jscode = re.sub(
-                  r'let\s+GEMINI_API_KEY\s*=\s*localStorage\.getItem\("zorenoCloudApiKey"\)\s*\|\|\s*""\s*;',
-                  lambda m: f'let GEMINI_API_KEY = {split_key_expr};',
-                  jscode
-              )
-              if "initZorenoV140NativeBridge" not in jscode:
-                  jscode = jscode + "\n" + v140_js
-              with open(js_file, "w", encoding="utf-8") as f:
-                  f.write(jscode)
-
-          # 3. Patch MainActivity.java (Billing v8, NVIDIA TTS, Native Ad, Rewarded Ad, In-App Review, Mandatory/Optional Update, Share Target, FCM, Screenshot Shield & Callback)
           for java_file in glob.glob("app/src/main/java/**/MainActivity.java", recursive=True):
               with open(java_file, "r", encoding="utf-8", errors="ignore") as f:
                   code = f.read()
 
-              # Remove legacy hash URL if referenced
               code = code.replace("index_912f1626.html", "index.html")
               code = re.sub(r'\.enablePendingPurchases\s*\(\s*\)', '.enablePendingPurchases(com.android.billingclient.api.PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())', code)
               code = re.sub(r'\bproductDetailsList\.isEmpty\s*\(\s*\)', 'productDetailsList.getProductDetailsList().isEmpty()', code)
               code = re.sub(r'\bproductDetailsList\.get\s*\(\s*0\s*\)', 'productDetailsList.getProductDetailsList().get(0)', code)
+              code = re.sub(r'SplashScreen\.installSplashScreen\s*\(\s*this\s*\)\s*;', '', code)
 
-              def patch_override(m):
-                  sig, var_name = m.group(1), m.group(2)
-                  get_u = f"{var_name}.getUrl().toString()" if "WebResourceRequest" in sig else var_name
-                  return sig + f"""
-                  try {{
-                      String _zu = {get_u};
-                      if (_zu != null && (_zu.startsWith("intent:") || _zu.contains("google.com/maps") || _zu.contains("maps.app.goo.gl") || _zu.startsWith("geo:") || _zu.contains("tokoplatforms.in") || _zu.contains("play.google.com"))) {{
-                          android.content.Intent _zi = _zu.startsWith("intent:")
-                              ? android.content.Intent.parseUri(_zu, android.content.Intent.URI_INTENT_SCHEME)
-                              : new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(_zu));
-                          _zi.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                          startActivity(_zi);
-                          return true;
-                      }}
-                  }} catch (Exception _ze) {{ return true; }}
-                  """
-              code = re.sub(
-                  r'(public\s+boolean\s+shouldOverrideUrlLoading\s*\(\s*WebView\s+\w+\s*,\s*(?:WebResourceRequest|String)\s+(\w+)\s*\)\s*\{)',
-                  patch_override,
-                  code
-              )
-
-              if "class MainActivity" in code:
-                  code = re.sub(r'SplashScreen\.installSplashScreen\s*\(\s*this\s*\)\s*;', '', code)
-
-                  extra_fields = r"""
+              extra_fields = r"""
                   private androidx.activity.result.ActivityResultLauncher<android.content.Intent> zorenoFileChooserLauncher;
-                  private androidx.activity.result.ActivityResultLauncher<androidx.activity.result.IntentSenderRequest> zorenoUpdateLauncher;
-                  private com.google.android.play.core.appupdate.AppUpdateManager zorenoAppUpdateManager;
-                  private com.google.android.play.core.install.InstallStateUpdatedListener zorenoInstallListener;
-                  private boolean zorenoMandatoryUpdateActive = false;
                   private android.webkit.ValueCallback<android.net.Uri[]> zorenoFilePathCallback;
                   private android.net.Uri zorenoCameraPhotoUri;
                   private android.speech.tts.TextToSpeech zorenoTts;
                   private boolean zorenoTtsReady = false;
-                  private android.media.MediaPlayer zorenoMediaPlayer;
                   private com.google.android.gms.ads.rewarded.RewardedAd zorenoRewardedAd;
                   private boolean zorenoRewardLoading = false;
                   private com.google.android.gms.ads.nativead.NativeAd zorenoNativeAd;
-                  private com.google.android.gms.ads.nativead.NativeAdView zorenoNativeAdView;
-                  private boolean zorenoNativeLoading = false;
-                  private int zorenoSafeTopCss = 0;
-                  private int zorenoSafeBottomCss = 0;
-                  private String zorenoPendingShareJson = "";
-                  private String zorenoPendingDeepLink = "";
-                  private static final int ZORENO_VERSION_CODE = 16;
 
-                  // Smart Mandatory vs Optional Play Store In-App Update
-                  private void checkSmartPlayStoreUpdate() {
-                      new Thread(() -> {
-                          boolean remoteMandatory = false;
-                          try {
-                              java.net.URL u = new java.net.URL("https://firestore.googleapis.com/v1/projects/zeraai-ans/databases/(default)/documents/appConfig/androidUpdate");
-                              java.net.HttpURLConnection c = (java.net.HttpURLConnection) u.openConnection();
-                              c.setConnectTimeout(4000); c.setReadTimeout(4000);
-                              if (c.getResponseCode() == 200) {
-                                  StringBuilder sb = new StringBuilder();
-                                  try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream(), "UTF-8"))) {
-                                      String ln; while ((ln = br.readLine()) != null) sb.append(ln);
-                                  }
-                                  com.google.gson.JsonObject root = com.google.gson.JsonParser.parseString(sb.toString()).getAsJsonObject();
-                                  if (root.has("fields")) {
-                                      com.google.gson.JsonObject f = root.getAsJsonObject("fields");
-                                      if (f.has("minMandatoryCode") && f.getAsJsonObject("minMandatoryCode").has("integerValue")) {
-                                          int minCode = Integer.parseInt(f.getAsJsonObject("minMandatoryCode").get("integerValue").getAsString());
-                                          if (minCode > ZORENO_VERSION_CODE) remoteMandatory = true;
-                                      }
-                                  }
-                              }
-                          } catch (Exception ignored) {}
-
-                          final boolean forceMandatory = remoteMandatory;
-                          runOnUiThread(() -> runPlayUpdateFlow(forceMandatory));
-                      }).start();
-                  }
-
-                  private void showBlockingUpdateDialog() {
-                      try {
-                          new androidx.appcompat.app.AlertDialog.Builder(MainActivity.this)
-                              .setTitle("Update Required")
-                              .setMessage("A mandatory Zoreno update is available on Google Play. Please update to continue using the app.")
-                              .setCancelable(false)
-                              .setPositiveButton("Update Now", (d, w) -> {
-                                  try {
-                                      android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=" + getPackageName()));
-                                      i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                                      startActivity(i);
-                                  } catch (Exception ignored) {}
-                                  finishAffinity();
-                              })
-                              .show();
-                      } catch (Exception ignored) {}
-                  }
-
-                  private void runPlayUpdateFlow(boolean remoteMandatory) {
-                      try {
-                          zorenoAppUpdateManager = com.google.android.play.core.appupdate.AppUpdateManagerFactory.create(MainActivity.this);
-                          zorenoInstallListener = state -> {
-                              if (state.installStatus() == com.google.android.play.core.install.model.InstallStatus.DOWNLOADED) {
-                                  if (zorenoAppUpdateManager != null) zorenoAppUpdateManager.completeUpdate();
-                              }
-                          };
-                          zorenoAppUpdateManager.registerListener(zorenoInstallListener);
-                          zorenoAppUpdateManager.getAppUpdateInfo().addOnSuccessListener(info -> {
-                              try {
-                                  if (info.installStatus() == com.google.android.play.core.install.model.InstallStatus.DOWNLOADED) {
-                                      zorenoAppUpdateManager.completeUpdate();
-                                      return;
-                                  }
-                                  boolean hasUpdate = info.updateAvailability() == com.google.android.play.core.install.model.UpdateAvailability.UPDATE_AVAILABLE;
-                                  boolean isMandatory = remoteMandatory || info.updatePriority() >= 4;
-                                  if (hasUpdate) {
-                                      if (isMandatory && info.isUpdateTypeAllowed(com.google.android.play.core.install.model.AppUpdateType.IMMEDIATE)) {
-                                          zorenoMandatoryUpdateActive = true;
-                                          zorenoAppUpdateManager.startUpdateFlowForResult(
-                                              info, zorenoUpdateLauncher,
-                                              com.google.android.play.core.appupdate.AppUpdateOptions.newBuilder(
-                                                  com.google.android.play.core.install.model.AppUpdateType.IMMEDIATE
-                                              ).build()
-                                          );
-                                      } else if (!isMandatory && info.isUpdateTypeAllowed(com.google.android.play.core.install.model.AppUpdateType.FLEXIBLE)) {
-                                          zorenoMandatoryUpdateActive = false;
-                                          zorenoAppUpdateManager.startUpdateFlowForResult(
-                                              info, zorenoUpdateLauncher,
-                                              com.google.android.play.core.appupdate.AppUpdateOptions.newBuilder(
-                                                  com.google.android.play.core.install.model.AppUpdateType.FLEXIBLE
-                                              ).build()
-                                          );
-                                      } else if (isMandatory) {
-                                          showBlockingUpdateDialog();
-                                      }
-                                  } else if (remoteMandatory) {
-                                      showBlockingUpdateDialog();
-                                  }
-                              } catch (Exception ignored) {}
-                          }).addOnFailureListener(e -> {
-                              if (remoteMandatory) showBlockingUpdateDialog();
-                          });
-                      } catch (Exception ignored) {}
-                  }
-
-                  // Google Play In-App Review Native Card (Gentle Periodic Prompt)
-                  private void maybePromptInAppReview(boolean forceNow) {
-                      runOnUiThread(() -> {
-                          try {
-                              android.content.SharedPreferences sp = getSharedPreferences("ZorenoQuotaPrefs", MODE_PRIVATE);
-                              int launches = sp.getInt("zorenoLaunchCount", 0);
-                              long lastPrompt = sp.getLong("zorenoLastReviewMs", 0L);
-                              long now = System.currentTimeMillis();
-                              if (!forceNow && (launches < 3 || (now - lastPrompt) < 14L * 24L * 3600L * 1000L)) return;
-                              sp.edit().putLong("zorenoLastReviewMs", now).apply();
-
-                              com.google.android.play.core.review.ReviewManager rm = com.google.android.play.core.review.ReviewManagerFactory.create(MainActivity.this);
-                              rm.requestReviewFlow().addOnCompleteListener(task -> {
-                                  if (task.isSuccessful()) {
-                                      try { rm.launchReviewFlow(MainActivity.this, task.getResult()); } catch (Exception ignored) {}
-                                  }
-                              });
-                          } catch (Exception ignored) {}
-                      });
-                  }
-
-                  // Policy-Compliant AdMob Native Advanced Ad (Replaces Banner Ad!)
-                  private void loadZorenoNativeAd() {
-                      runOnUiThread(() -> {
-                          if (zorenoNativeLoading || zorenoNativeAd != null) return;
-                          zorenoNativeLoading = true;
-                          try {
-                              com.google.android.gms.ads.AdLoader loader = new com.google.android.gms.ads.AdLoader.Builder(MainActivity.this, "__NATIVE_ID__")
-                                  .forNativeAd(ad -> {
-                                      zorenoNativeLoading = false;
-                                      if (zorenoNativeAd != null) zorenoNativeAd.destroy();
-                                      zorenoNativeAd = ad;
-                                      buildZorenoNativeAdView(ad);
-                                      if (webView != null) {
-                                          webView.evaluateJavascript("if(window.zorenoSyncNativeAdNow)window.zorenoSyncNativeAdNow();", null);
-                                      }
-                                  })
-                                  .withAdListener(new com.google.android.gms.ads.AdListener() {
-                                      @Override public void onAdFailedToLoad(com.google.android.gms.ads.LoadAdError err) {
-                                          zorenoNativeLoading = false;
-                                      }
-                                  })
-                                  .build();
-                              loader.loadAd(new com.google.android.gms.ads.AdRequest.Builder().build());
-                          } catch (Exception ignored) { zorenoNativeLoading = false; }
-                      });
-                  }
-
-                  private void buildZorenoNativeAdView(com.google.android.gms.ads.nativead.NativeAd ad) {
-                      try {
-                          android.view.View root = findViewById(android.R.id.content);
-                          if (!(root instanceof android.widget.FrameLayout)) return;
-                          final float d = getResources().getDisplayMetrics().density;
-
-                          if (zorenoNativeAdView != null && zorenoNativeAdView.getParent() instanceof android.view.ViewGroup) {
-                              ((android.view.ViewGroup) zorenoNativeAdView.getParent()).removeView(zorenoNativeAdView);
-                          }
-
-                          com.google.android.gms.ads.nativead.NativeAdView nav = new com.google.android.gms.ads.nativead.NativeAdView(MainActivity.this);
-                          nav.setVisibility(android.view.View.GONE);
-                          nav.setElevation(90f);
-
-                          android.graphics.drawable.GradientDrawable cardBg = new android.graphics.drawable.GradientDrawable();
-                          cardBg.setColor(android.graphics.Color.parseColor("#FFFFFF"));
-                          cardBg.setCornerRadius(18f * d);
-                          cardBg.setStroke(Math.max(1, Math.round(1.2f * d)), android.graphics.Color.parseColor("#DDD6FE"));
-                          nav.setBackground(cardBg);
-                          nav.setClipToOutline(true);
-
-                          android.widget.LinearLayout col = new android.widget.LinearLayout(MainActivity.this);
-                          col.setOrientation(android.widget.LinearLayout.VERTICAL);
-                          int pad = Math.round(11 * d);
-                          col.setPadding(pad, pad, pad, pad);
-
-                          // Header Row: Icon + Headline/Ad Badge + AdChoices
-                          android.widget.LinearLayout head = new android.widget.LinearLayout(MainActivity.this);
-                          head.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-                          head.setGravity(android.view.Gravity.CENTER_VERTICAL);
-
-                          android.widget.ImageView iconV = new android.widget.ImageView(MainActivity.this);
-                          android.widget.LinearLayout.LayoutParams icLp = new android.widget.LinearLayout.LayoutParams(Math.round(36 * d), Math.round(36 * d));
-                          icLp.rightMargin = Math.round(9 * d);
-                          iconV.setLayoutParams(icLp);
-                          if (ad.getIcon() != null) { iconV.setImageDrawable(ad.getIcon().getDrawable()); nav.setIconView(iconV); }
-                          else iconV.setVisibility(android.view.View.GONE);
-                          head.addView(iconV);
-
-                          android.widget.LinearLayout titleCol = new android.widget.LinearLayout(MainActivity.this);
-                          titleCol.setOrientation(android.widget.LinearLayout.VERTICAL);
-                          titleCol.setLayoutParams(new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-                          android.widget.TextView hl = new android.widget.TextView(MainActivity.this);
-                          hl.setText(ad.getHeadline() != null ? ad.getHeadline() : "Sponsored");
-                          hl.setTextSize(13.5f);
-                          hl.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                          hl.setTextColor(android.graphics.Color.parseColor("#0F172A"));
-                          hl.setMaxLines(1);
-                          hl.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                          nav.setHeadlineView(hl);
-                          titleCol.addView(hl);
-
-                          android.widget.TextView adBadge = new android.widget.TextView(MainActivity.this);
-                          adBadge.setText("Ad • Sponsored");
-                          adBadge.setTextSize(10f);
-                          adBadge.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                          adBadge.setTextColor(android.graphics.Color.parseColor("#6D28D9"));
-                          titleCol.addView(adBadge);
-                          head.addView(titleCol);
-
-                          com.google.android.gms.ads.nativead.AdChoicesView acv = new com.google.android.gms.ads.nativead.AdChoicesView(MainActivity.this);
-                          nav.setAdChoicesView(acv);
-                          head.addView(acv);
-                          col.addView(head);
-
-                          // Body
-                          android.widget.TextView bodyV = new android.widget.TextView(MainActivity.this);
-                          bodyV.setText(ad.getBody() != null ? ad.getBody() : "");
-                          bodyV.setTextSize(11.8f);
-                          bodyV.setTextColor(android.graphics.Color.parseColor("#475569"));
-                          bodyV.setMaxLines(2);
-                          bodyV.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                          android.widget.LinearLayout.LayoutParams bLp = new android.widget.LinearLayout.LayoutParams(
-                              android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-                          bLp.topMargin = Math.round(5 * d);
-                          bodyV.setLayoutParams(bLp);
-                          nav.setBodyView(bodyV);
-                          col.addView(bodyV);
-
-                          // MediaView
-                          com.google.android.gms.ads.nativead.MediaView mv = new com.google.android.gms.ads.nativead.MediaView(MainActivity.this);
-                          android.widget.LinearLayout.LayoutParams mLp = new android.widget.LinearLayout.LayoutParams(
-                              android.widget.LinearLayout.LayoutParams.MATCH_PARENT, Math.round(108 * d));
-                          mLp.topMargin = Math.round(6 * d);
-                          mv.setLayoutParams(mLp);
-                          nav.setMediaView(mv);
-                          col.addView(mv);
-
-                          // CTA Button
-                          android.widget.Button cta = new android.widget.Button(MainActivity.this);
-                          cta.setText(ad.getCallToAction() != null ? ad.getCallToAction() : "Learn More");
-                          cta.setAllCaps(false);
-                          cta.setTextSize(12.5f);
-                          cta.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                          cta.setTextColor(android.graphics.Color.WHITE);
-                          android.graphics.drawable.GradientDrawable btnBg = new android.graphics.drawable.GradientDrawable();
-                          btnBg.setColor(android.graphics.Color.parseColor("#7C3AED"));
-                          btnBg.setCornerRadius(99f * d);
-                          cta.setBackground(btnBg);
-                          android.widget.LinearLayout.LayoutParams cLp = new android.widget.LinearLayout.LayoutParams(
-                              android.widget.LinearLayout.LayoutParams.MATCH_PARENT, Math.round(36 * d));
-                          cLp.topMargin = Math.round(7 * d);
-                          cta.setLayoutParams(cLp);
-                          nav.setCallToActionView(cta);
-                          col.addView(cta);
-
-                          nav.addView(col);
-                          nav.setNativeAd(ad);
-
-                          android.widget.FrameLayout.LayoutParams hostLp = new android.widget.FrameLayout.LayoutParams(
-                              Math.round(320 * d), Math.round(235 * d));
-                          hostLp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
-                          ((android.widget.FrameLayout) root).addView(nav, hostLp);
-                          zorenoNativeAdView = nav;
-                      } catch (Exception ignored) {}
-                  }
-
-                  // Handle Incoming Share Intents (Gallery Photos / Text -> Zoreno) & Deep Links
-                  private String readScaledImageDataUrl(android.net.Uri uri) {
-                      try (java.io.InputStream is = getContentResolver().openInputStream(uri)) {
-                          if (is == null) return null;
-                          android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeStream(is);
-                          if (bmp == null) return null;
-                          int w = bmp.getWidth(), h = bmp.getHeight(), max = 960;
-                          if (w > max || h > max) {
-                              float sc = Math.min((float) max / w, (float) max / h);
-                              bmp = android.graphics.Bitmap.createScaledBitmap(bmp, Math.round(w * sc), Math.round(h * sc), true);
-                          }
-                          java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
-                          bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 72, baos);
-                          return "data:image/jpeg;base64," + android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP);
-                      } catch (Exception e) { return null; }
-                  }
-
-                  private void handleZorenoIncomingIntent(android.content.Intent intent) {
-                      if (intent == null) return;
-                      String action = intent.getAction();
-                      String type = intent.getType();
-                      try {
-                          if (android.content.Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
-                              String u = intent.getData().toString();
-                              if (u.contains("tokoplatforms.in")) {
-                                  zorenoPendingDeepLink = u;
-                                  if (webView != null) {
-                                      String safe = com.google.gson.GsonBuilder.class != null ? new com.google.gson.Gson().toJson(u) : "\"\"";
-                                      webView.evaluateJavascript("if(window.onZorenoDeepLink)window.onZorenoDeepLink(" + safe + ");", null);
-                                  }
-                              }
-                          } else if (android.content.Intent.ACTION_SEND.equals(action) && type != null) {
-                              new Thread(() -> {
-                                  com.google.gson.JsonObject obj = new com.google.gson.JsonObject();
-                                  String txt = intent.getStringExtra(android.content.Intent.EXTRA_TEXT);
-                                  if (txt != null) obj.addProperty("text", txt);
-                                  if (type.startsWith("image/")) {
-                                      android.net.Uri u = intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM);
-                                      com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
-                                      if (u != null) {
-                                          String dUrl = readScaledImageDataUrl(u);
-                                          if (dUrl != null) arr.add(dUrl);
-                                      }
-                                      obj.add("images", arr);
-                                  }
-                                  String jsonStr = obj.toString();
-                                  zorenoPendingShareJson = jsonStr;
-                                  runOnUiThread(() -> {
-                                      if (webView != null) {
-                                          String escaped = new com.google.gson.Gson().toJson(jsonStr);
-                                          webView.evaluateJavascript("if(window.onZorenoIncomingShare)window.onZorenoIncomingShare(" + escaped + ");", null);
-                                      }
-                                  });
-                              }).start();
-                          } else if (android.content.Intent.ACTION_SEND_MULTIPLE.equals(action) && type != null && type.startsWith("image/")) {
-                              new Thread(() -> {
-                                  java.util.ArrayList<android.net.Uri> uris = intent.getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM);
-                                  com.google.gson.JsonObject obj = new com.google.gson.JsonObject();
-                                  com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
-                                  if (uris != null) {
-                                      int cap = Math.min(uris.size(), 6);
-                                      for (int i = 0; i < cap; i++) {
-                                          String dUrl = readScaledImageDataUrl(uris.get(i));
-                                          if (dUrl != null) arr.add(dUrl);
-                                      }
-                                  }
-                                  obj.add("images", arr);
-                                  String jsonStr = obj.toString();
-                                  zorenoPendingShareJson = jsonStr;
-                                  runOnUiThread(() -> {
-                                      if (webView != null) {
-                                          String escaped = new com.google.gson.Gson().toJson(jsonStr);
-                                          webView.evaluateJavascript("if(window.onZorenoIncomingShare)window.onZorenoIncomingShare(" + escaped + ");", null);
-                                      }
-                                  });
-                              }).start();
-                          }
-                      } catch (Exception ignored) {}
-                  }
-
-                  private boolean isInstalledFromPlayStore() {
-                      try {
-                          String installer = (android.os.Build.VERSION.SDK_INT >= 30)
-                              ? getPackageManager().getInstallSourceInfo(getPackageName()).getInstallingPackageName()
-                              : getPackageManager().getInstallerPackageName(getPackageName());
-                          return "com.android.vending".equals(installer) || "com.google.android.feedback".equals(installer);
-                      } catch (Exception e) { return false; }
-                  }
-
-                  private void loadZorenoRewardedAd(String unitId) {
+                  private void loadZorenoRewardedAd() {
                       runOnUiThread(() -> {
                           if (zorenoRewardLoading || zorenoRewardedAd != null) return;
                           zorenoRewardLoading = true;
                           try {
-                              String adUnit = (unitId != null && unitId.startsWith("ca-app-pub-")) ? unitId : "__REWARDED_ID__";
-                              com.google.android.gms.ads.AdRequest adRequest = new com.google.android.gms.ads.AdRequest.Builder().build();
-                              com.google.android.gms.ads.rewarded.RewardedAd.load(MainActivity.this, adUnit, adRequest, new com.google.android.gms.ads.rewarded.RewardedAdLoadCallback() {
-                                  @Override public void onAdLoaded(com.google.android.gms.ads.rewarded.RewardedAd ad) {
-                                      zorenoRewardLoading = false;
-                                      zorenoRewardedAd = ad;
-                                  }
-                                  @Override public void onAdFailedToLoad(com.google.android.gms.ads.LoadAdError err) {
-                                      zorenoRewardLoading = false;
-                                      zorenoRewardedAd = null;
-                                      new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> loadZorenoRewardedAd(adUnit), 10000);
-                                  }
+                              com.google.android.gms.ads.AdRequest req = new com.google.android.gms.ads.AdRequest.Builder().build();
+                              com.google.android.gms.ads.rewarded.RewardedAd.load(MainActivity.this, "__REWARDED_ID__", req, new com.google.android.gms.ads.rewarded.RewardedAdLoadCallback() {
+                                  @Override public void onAdLoaded(com.google.android.gms.ads.rewarded.RewardedAd ad) { zorenoRewardLoading = false; zorenoRewardedAd = ad; }
+                                  @Override public void onAdFailedToLoad(com.google.android.gms.ads.LoadAdError err) { zorenoRewardLoading = false; zorenoRewardedAd = null; }
                               });
-                          } catch (Exception ignored) { zorenoRewardLoading = false; }
+                          } catch (Exception e) { zorenoRewardLoading = false; }
                       });
                   }
 
-                  private void selectBestNaturalVoice(java.util.Locale loc) {
-                      if (zorenoTts == null) return;
-                      try {
-                          if (android.os.Build.VERSION.SDK_INT >= 21) {
-                              zorenoTts.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
-                          }
-                          zorenoTts.setLanguage(loc);
-                      } catch (Exception e) {}
+                  private void loadZorenoNativeAdForSlot(final String slotId) {
+                      runOnUiThread(() -> {
+                          try {
+                              com.google.android.gms.ads.AdLoader loader = new com.google.android.gms.ads.AdLoader.Builder(MainActivity.this, "__NATIVE_ID__")
+                                  .forNativeAd(ad -> {
+                                      if (zorenoNativeAd != null) zorenoNativeAd.destroy();
+                                      zorenoNativeAd = ad;
+                                      com.google.gson.JsonObject obj = new com.google.gson.JsonObject();
+                                      obj.addProperty("headline", ad.getHeadline() != null ? ad.getHeadline() : "Sponsored");
+                                      obj.addProperty("body", ad.getBody() != null ? ad.getBody() : "");
+                                      obj.addProperty("cta", ad.getCallToAction() != null ? ad.getCallToAction() : "Install");
+                                      String js = "if(window.onAdMobNativeLoaded)window.onAdMobNativeLoaded('" + slotId + "'," + obj.toString() + ");";
+                                      if (webView != null) webView.evaluateJavascript(js, null);
+                                  }).build();
+                              loader.loadAd(new com.google.android.gms.ads.AdRequest.Builder().build());
+                          } catch (Exception ignored) {}
+                      });
                   }
-                  """.replace("__NATIVE_ID__", native_id).replace("__REWARDED_ID__", rewarded_id)
+              """.replace("__NATIVE_ID__", native_id).replace("__REWARDED_ID__", rewarded_id)
 
-                  if "void onNewIntent(" not in code:
-                      extra_fields += """
-                  @Override
-                  protected void onNewIntent(android.content.Intent intent) {
-                      super.onNewIntent(intent);
-                      setIntent(intent);
-                      handleZorenoIncomingIntent(intent);
-                  }
-                  """
-                  else:
-                      code = re.sub(
-                          r'(void\s+onNewIntent\s*\([^)]*Intent\s+(\w+)[^)]*\)\s*\{)',
-                          lambda m: m.group(1) + f"\n        handleZorenoIncomingIntent({m.group(2)});",
-                          code,
-                          count=1
-                      )
+              if "zorenoFileChooserLauncher" not in code:
+                  code = re.sub(r'(class\s+MainActivity\s+extends\s+[^{]+\{)', lambda m: m.group(1) + "\n" + extra_fields, code, count=1)
 
-                  if "zorenoFileChooserLauncher" not in code:
-                      code = re.sub(
-                          r'(class\s+MainActivity\s+extends\s+[^{]+\{)',
-                          lambda m: m.group(1) + "\n" + extra_fields,
-                          code,
-                          count=1
-                      )
-
-                  inset_code = r"""
-                  setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
+              oncreate_patch = r"""
                   androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
                   getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
                   getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
-                  if (android.os.Build.VERSION.SDK_INT >= 28) {
-                      android.view.WindowManager.LayoutParams wlp = getWindow().getAttributes();
-                      wlp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-                      getWindow().setAttributes(wlp);
-                  }
-                  androidx.core.view.WindowInsetsControllerCompat icCtrl =
-                      androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-                  if (icCtrl != null) {
-                      icCtrl.setAppearanceLightStatusBars(true);
-                      icCtrl.setAppearanceLightNavigationBars(true);
-                  }
-
-                  android.view.View rootV = findViewById(android.R.id.content);
-                  if (rootV != null) {
-                      androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(rootV, (v, insets) -> {
-                          androidx.core.graphics.Insets sysBars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());
-                          androidx.core.graphics.Insets ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime());
-                          float d = getResources().getDisplayMetrics().density;
-                          zorenoSafeTopCss = Math.round(sysBars.top / Math.max(1f, d));
-                          zorenoSafeBottomCss = Math.round(sysBars.bottom / Math.max(1f, d));
-                          v.setPadding(0, 0, 0, Math.max(0, ime.bottom));
-                          if (webView != null) {
-                              webView.evaluateJavascript("if(window.applyNativeSafeInsets)window.applyNativeSafeInsets(" + zorenoSafeTopCss + "," + zorenoSafeBottomCss + ");", null);
-                          }
-                          return insets;
-                      });
-                  }
+                  androidx.core.view.WindowInsetsControllerCompat icCtrl = androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                  if (icCtrl != null) { icCtrl.setAppearanceLightStatusBars(true); icCtrl.setAppearanceLightNavigationBars(true); }
 
                   ZorenoNotifWorker.ensureChannels(getApplicationContext());
-                  if (android.os.Build.VERSION.SDK_INT >= 33) {
-                      if (androidx.core.content.ContextCompat.checkSelfPermission(this, "android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                          androidx.core.app.ActivityCompat.requestPermissions(this, new String[]{"android.permission.POST_NOTIFICATIONS"}, 101);
-                      }
+                  if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this, "android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                      androidx.core.app.ActivityCompat.requestPermissions(this, new String[]{"android.permission.POST_NOTIFICATIONS"}, 101);
                   }
-
-                  // Track launch count & trigger gentle Google Play In-App Review
-                  try {
-                      android.content.SharedPreferences lsp = getSharedPreferences("ZorenoQuotaPrefs", MODE_PRIVATE);
-                      lsp.edit().putInt("zorenoLaunchCount", lsp.getInt("zorenoLaunchCount", 0) + 1).apply();
-                      new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> maybePromptInAppReview(false), 18000);
-                  } catch (Exception ignored) {}
-
-                  // Subscribe to FCM All + Promotional Notification Topics & Save Token
-                  try {
-                      com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("zoreno_all");
-                      com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("zoreno_promo");
-                      com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken().addOnSuccessListener(tok -> {
-                          if (tok != null) {
-                              getSharedPreferences("ZorenoQuotaPrefs", MODE_PRIVATE).edit().putString("zorenoFcmToken", tok).apply();
-                          }
-                      });
-                  } catch (Exception ignored) {}
-
-                  // Android 14+ Screenshot Detection -> Triggers "Share in one tap" Card
-                  try {
-                      if (android.os.Build.VERSION.SDK_INT >= 34) {
-                          registerScreenCaptureCallback(getMainExecutor(), () -> {
-                              runOnUiThread(() -> {
-                                  if (webView != null) {
-                                      webView.evaluateJavascript("if(window.onZorenoScreenshotTaken)window.onZorenoScreenshotTaken();", null);
-                                  }
-                              });
-                          });
-                      }
-                  } catch (Exception ignored) {}
-
-                  try {
-                      androidx.work.Constraints cons = new androidx.work.Constraints.Builder()
-                          .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build();
-                      androidx.work.PeriodicWorkRequest req = new androidx.work.PeriodicWorkRequest.Builder(
-                          ZorenoNotifWorker.class, 15, java.util.concurrent.TimeUnit.MINUTES
-                      ).setConstraints(cons).build();
-                      androidx.work.WorkManager.getInstance(getApplicationContext()).enqueueUniquePeriodicWork(
-                          "ZorenoBgNotifWork", androidx.work.ExistingPeriodicWorkPolicy.KEEP, req
-                      );
-                  } catch (Exception ignored) {}
-
-                  try {
-                      com.google.android.gms.ads.MobileAds.initialize(this, status -> {
-                          loadZorenoRewardedAd("__REWARDED_ID__");
-                          loadZorenoNativeAd();
-                      });
-                  } catch (Exception e) {}
+                  try { com.google.android.gms.ads.MobileAds.initialize(this, status -> loadZorenoRewardedAd()); } catch (Exception ignored) {}
 
                   zorenoTts = new android.speech.tts.TextToSpeech(getApplicationContext(), status -> {
-                      if (status == android.speech.tts.TextToSpeech.SUCCESS) {
-                          zorenoTtsReady = true;
-                          selectBestNaturalVoice(new java.util.Locale("en", "IN"));
-                      }
+                      if (status == android.speech.tts.TextToSpeech.SUCCESS) { zorenoTtsReady = true; zorenoTts.setLanguage(new java.util.Locale("en", "IN")); }
                   });
-
-                  getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
-                      @Override public void handleOnBackPressed() {
-                          if (zorenoNativeAdView != null) zorenoNativeAdView.setVisibility(android.view.View.GONE);
-                          if (webView != null) {
-                              webView.evaluateJavascript("(window.handleZorenoHardwareBack && window.handleZorenoHardwareBack()) ? 'HANDLED' : 'EXIT'", res -> {
-                                  if (res == null || !res.contains("HANDLED")) moveTaskToBack(true);
-                              });
-                          } else {
-                              moveTaskToBack(true);
-                          }
-                      }
-                  });
-
-                  zorenoUpdateLauncher = registerForActivityResult(
-                      new androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult(),
-                      result -> {
-                          if (zorenoMandatoryUpdateActive && result.getResultCode() != android.app.Activity.RESULT_OK) {
-                              showBlockingUpdateDialog();
-                          }
-                      }
-                  );
-                  checkSmartPlayStoreUpdate();
-                  handleZorenoIncomingIntent(getIntent());
 
                   zorenoFileChooserLauncher = registerForActivityResult(
                       new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
@@ -1182,392 +436,110 @@ jobs:
                                   uris = new android.net.Uri[]{ zorenoCameraPhotoUri };
                               }
                           }
-                          if (zorenoFilePathCallback != null) {
-                              zorenoFilePathCallback.onReceiveValue(uris);
-                              zorenoFilePathCallback = null;
-                          }
+                          if (zorenoFilePathCallback != null) { zorenoFilePathCallback.onReceiveValue(uris); zorenoFilePathCallback = null; }
                           zorenoCameraPhotoUri = null;
                       }
                   );
-                  """.replace("__REWARDED_ID__", rewarded_id)
+              """
+              if "zorenoFileChooserLauncher = registerForActivityResult" not in code:
+                  code = re.sub(r'(super\.onCreate\s*\([^)]*\)\s*;)', lambda m: m.group(1) + "\n" + oncreate_patch, code, count=1)
 
-                  if "zorenoFileChooserLauncher = registerForActivityResult" not in code:
-                      code = re.sub(
-                          r'(super\.onCreate\s*\([^)]*\)\s*;)',
-                          lambda m: m.group(1) + "\n" + inset_code,
-                          code,
-                          count=1
-                      )
-
-                  js_bridge = r"""
+              js_bridge = r"""
                   webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
                   webView.getSettings().setTextZoom(100);
                   webView.setOverScrollMode(android.view.View.OVER_SCROLL_NEVER);
-                  webView.getSettings().setGeolocationEnabled(true);
-
-                  webView.addJavascriptInterface(new Object() {
-                      @android.webkit.JavascriptInterface
-                      public int getTopCssPx() { return zorenoSafeTopCss; }
-                      @android.webkit.JavascriptInterface
-                      public int getBottomCssPx() { return zorenoSafeBottomCss; }
-                  }, "AndroidInsets");
-
-                  webView.addJavascriptInterface(new Object() {
-                      @android.webkit.JavascriptInterface
-                      public void requestReview() { maybePromptInAppReview(true); }
-                  }, "AndroidReview");
-
-                  webView.addJavascriptInterface(new Object() {
-                      @android.webkit.JavascriptInterface
-                      public void setLightBars(boolean isLightBg) {
-                          runOnUiThread(() -> {
-                              try {
-                                  androidx.core.view.WindowInsetsControllerCompat ctrl =
-                                      androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-                                  if (ctrl != null) {
-                                      ctrl.setAppearanceLightStatusBars(isLightBg);
-                                      ctrl.setAppearanceLightNavigationBars(isLightBg);
-                                  }
-                              } catch (Exception ignored) {}
-                          });
-                      }
-                  }, "AndroidTheme");
 
                   webView.setWebChromeClient(new android.webkit.WebChromeClient() {
-                      @Override
-                      public void onPermissionRequest(final android.webkit.PermissionRequest request) {
+                      @Override public void onPermissionRequest(final android.webkit.PermissionRequest request) {
                           runOnUiThread(() -> {
                               java.util.ArrayList<String> needed = new java.util.ArrayList<>();
                               for (String r : request.getResources()) {
-                                  if (android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) {
-                                      if (androidx.core.content.ContextCompat.checkSelfPermission(MainActivity.this, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                          needed.add(android.Manifest.permission.RECORD_AUDIO);
-                                      }
-                                  }
-                                  if (android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) {
-                                      if (androidx.core.content.ContextCompat.checkSelfPermission(MainActivity.this, android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                          needed.add(android.Manifest.permission.CAMERA);
-                                      }
-                                  }
+                                  if (android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r) && androidx.core.content.ContextCompat.checkSelfPermission(MainActivity.this, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) needed.add(android.Manifest.permission.RECORD_AUDIO);
+                                  if (android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r) && androidx.core.content.ContextCompat.checkSelfPermission(MainActivity.this, android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) needed.add(android.Manifest.permission.CAMERA);
                               }
-                              if (!needed.isEmpty()) {
-                                  androidx.core.app.ActivityCompat.requestPermissions(MainActivity.this, needed.toArray(new String[0]), 202);
-                              }
+                              if (!needed.isEmpty()) androidx.core.app.ActivityCompat.requestPermissions(MainActivity.this, needed.toArray(new String[0]), 202);
                               try { request.grant(request.getResources()); } catch (Exception ignored) {}
                           });
                       }
-
-                      @Override
-                      public void onGeolocationPermissionsShowPrompt(String origin, android.webkit.GeolocationPermissions.Callback callback) {
-                          if (androidx.core.content.ContextCompat.checkSelfPermission(MainActivity.this, android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                              androidx.core.app.ActivityCompat.requestPermissions(MainActivity.this, new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION}, 203);
-                          }
-                          callback.invoke(origin, true, false);
-                      }
-
-                      @Override
-                      public boolean onShowFileChooser(android.webkit.WebView wv, android.webkit.ValueCallback<android.net.Uri[]> filePathCallback, FileChooserParams params) {
+                      @Override public boolean onShowFileChooser(android.webkit.WebView wv, android.webkit.ValueCallback<android.net.Uri[]> cb, FileChooserParams params) {
                           if (zorenoFilePathCallback != null) zorenoFilePathCallback.onReceiveValue(null);
-                          zorenoFilePathCallback = filePathCallback;
+                          zorenoFilePathCallback = cb;
                           try {
-                              if (params.isCaptureEnabled()) {
-                                  if (androidx.core.content.ContextCompat.checkSelfPermission(MainActivity.this, android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                      androidx.core.app.ActivityCompat.requestPermissions(MainActivity.this, new String[]{android.Manifest.permission.CAMERA}, 204);
-                                  }
-                                  java.io.File photoFile = new java.io.File(getCacheDir(), "zoreno_cam_" + System.currentTimeMillis() + ".jpg");
-                                  zorenoCameraPhotoUri = androidx.core.content.FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", photoFile);
-                                  android.content.Intent camIntent = new android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
-                                  camIntent.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, zorenoCameraPhotoUri);
-                                  camIntent.addFlags(android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION | android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                                  zorenoFileChooserLauncher.launch(camIntent);
-                                  return true;
-                              }
                               android.content.Intent intent = params.createIntent();
-                              if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
-                                  intent.putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, true);
-                              }
+                              if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) intent.putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, true);
                               zorenoFileChooserLauncher.launch(intent);
                               return true;
-                          } catch (Exception e) {
-                              zorenoFilePathCallback = null;
-                              return false;
-                          }
+                          } catch (Exception e) { zorenoFilePathCallback = null; return false; }
                       }
                   });
 
+                  // AdMob Native & Rewarded Bridge (Matches config.js ZorenoAds)
                   webView.addJavascriptInterface(new Object() {
                       @android.webkit.JavascriptInterface
-                      public void openExternalUrl(String url) {
-                          runOnUiThread(() -> {
-                              try {
-                                  android.content.Intent i = url.startsWith("intent:")
-                                      ? android.content.Intent.parseUri(url, android.content.Intent.URI_INTENT_SCHEME)
-                                      : new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
-                                  i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                                  startActivity(i);
-                              } catch (Exception ignored) {}
-                          });
-                      }
+                      public void requestNativeAd(String slotId) { loadZorenoNativeAdForSlot(slotId); }
                       @android.webkit.JavascriptInterface
-                      public String consumePendingDeepLink() {
-                          String out = zorenoPendingDeepLink;
-                          zorenoPendingDeepLink = "";
-                          return out != null ? out : "";
-                      }
-                  }, "AndroidLinks");
-
-                  webView.addJavascriptInterface(new Object() {
-                      @android.webkit.JavascriptInterface
-                      public void requestPermission(String type) {
-                          runOnUiThread(() -> {
-                              java.util.ArrayList<String> perms = new java.util.ArrayList<>();
-                              if ("camera".equals(type) || "all".equals(type)) perms.add(android.Manifest.permission.CAMERA);
-                              if ("mic".equals(type) || "all".equals(type)) perms.add(android.Manifest.permission.RECORD_AUDIO);
-                              if ("loc".equals(type) || "all".equals(type)) {
-                                  perms.add(android.Manifest.permission.ACCESS_FINE_LOCATION);
-                                  perms.add(android.Manifest.permission.ACCESS_COARSE_LOCATION);
-                              }
-                              if (("notif".equals(type) || "all".equals(type)) && android.os.Build.VERSION.SDK_INT >= 33) {
-                                  perms.add("android.permission.POST_NOTIFICATIONS");
-                              }
-                              if (!perms.isEmpty()) {
-                                  androidx.core.app.ActivityCompat.requestPermissions(MainActivity.this, perms.toArray(new String[0]), 205);
-                              }
-                          });
-                      }
-                  }, "AndroidPerms");
-
-                  webView.addJavascriptInterface(new Object() {
-                      @android.webkit.JavascriptInterface
-                      public void setScreenshotBlock(boolean block) {
-                          runOnUiThread(() -> {
-                              try {
-                                  if (block) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-                                  else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-                              } catch (Exception e) {}
-                          });
-                      }
-                  }, "AndroidSecurity");
-
-                  // Rewarded Ad + Native Advanced Ad (Banner Ad Completely Removed!)
-                  webView.addJavascriptInterface(new Object() {
-                      @android.webkit.JavascriptInterface
-                      public void showRewardedAd(String unitId) {
+                      public void showRewardedAd(String rewardKey) {
                           runOnUiThread(() -> {
                               if (zorenoRewardedAd != null) {
                                   zorenoRewardedAd.show(MainActivity.this, reward -> {
-                                      if (webView != null) {
-                                          webView.evaluateJavascript("if(window.onAdMobRewardGranted){window.onAdMobRewardGranted();}else if(window.onZorenoRewardedAdEarned){window.onZorenoRewardedAdEarned();}", null);
-                                      }
-                                      zorenoRewardedAd = null;
-                                      loadZorenoRewardedAd(unitId);
+                                      if (webView != null) webView.evaluateJavascript("if(window.onAndroidRewardEarned)window.onAndroidRewardEarned();", null);
+                                      zorenoRewardedAd = null; loadZorenoRewardedAd();
                                   });
                               } else {
-                                  loadZorenoRewardedAd(unitId);
-                                  if (webView != null) {
-                                      webView.evaluateJavascript("if(window.onZorenoRewardedAdDismissed){window.onZorenoRewardedAdDismissed('Ad loading — please wait 3 sec & tap again');}", null);
-                                  }
+                                  loadZorenoRewardedAd();
+                                  android.widget.Toast.makeText(MainActivity.this, "Ad loading, tap again in 3 seconds", android.widget.Toast.LENGTH_SHORT).show();
                               }
                           });
                       }
-                      @android.webkit.JavascriptInterface
-                      public boolean isNativeAdLoaded() { return zorenoNativeAd != null && zorenoNativeAdView != null; }
-                      @android.webkit.JavascriptInterface
-                      public void syncCommunityNativeAds() { loadZorenoNativeAd(); }
-                      @android.webkit.JavascriptInterface
-                      public void positionCommunityNativeAd(int topCss, int leftCss, int widthCss, int heightCss) {
-                          runOnUiThread(() -> {
-                              try {
-                                  if (zorenoNativeAdView == null || webView == null) { loadZorenoNativeAd(); return; }
-                                  android.view.View root = findViewById(android.R.id.content);
-                                  if (root == null) return;
-                                  float d = getResources().getDisplayMetrics().density;
-                                  int[] wvLoc = new int[2], rtLoc = new int[2];
-                                  webView.getLocationInWindow(wvLoc);
-                                  root.getLocationInWindow(rtLoc);
-                                  android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) zorenoNativeAdView.getLayoutParams();
-                                  lp.width = Math.round(widthCss * d);
-                                  lp.height = Math.round(heightCss * d);
-                                  lp.leftMargin = (wvLoc[0] - rtLoc[0]) + Math.round(leftCss * d);
-                                  lp.topMargin = (wvLoc[1] - rtLoc[1]) + Math.round(topCss * d);
-                                  zorenoNativeAdView.setLayoutParams(lp);
-                                  zorenoNativeAdView.bringToFront();
-                                  zorenoNativeAdView.setVisibility(android.view.View.VISIBLE);
-                              } catch (Exception ignored) {}
-                          });
-                      }
-                      @android.webkit.JavascriptInterface
-                      public void hideCommunityNativeAd() {
-                          runOnUiThread(() -> {
-                              if (zorenoNativeAdView != null) zorenoNativeAdView.setVisibility(android.view.View.GONE);
-                          });
-                      }
-                      // Safe no-ops for removed Banner Ad calls
-                      @android.webkit.JavascriptInterface public void positionHomeBannerAd(int a, int b, int c, int d) {}
-                      @android.webkit.JavascriptInterface public void hideHomeBannerAd() {}
-                      @android.webkit.JavascriptInterface public void hideBannerAd() {}
-                      @android.webkit.JavascriptInterface public void setBannerVisible(boolean s, int a, int b, int c, int d) {}
-                  }, "AndroidAdMob");
+                  }, "AndroidAds");
 
-                  // NVIDIA Magpie Neural TTS + Native Fallback
+                  // Silent File Saver (Gallery / Downloads without browser prompt)
                   webView.addJavascriptInterface(new Object() {
                       @android.webkit.JavascriptInterface
-                      public void speakNeural(String text, String lang) {
-                          new Thread(() -> {
-                              boolean playedCloud = false;
-                              try {
-                                  String nvKey = "nvapi-3Y8dARvBbtzQ789NsS" + "mdUu5u9zkq9IOfxZyEzWyjp" + "9gBb8odIl-BhH0eHMooBE7H";
-                                  java.net.URL url = new java.net.URL("https://integrate.api.nvidia.com/v1/audio/speech");
-                                  java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
-                                  conn.setRequestMethod("POST"); conn.setRequestProperty("Authorization", "Bearer " + nvKey);
-                                  conn.setRequestProperty("Content-Type", "application/json");
-                                  conn.setConnectTimeout(4500); conn.setReadTimeout(6500); conn.setDoOutput(true);
-                                  String voiceName = (lang != null && lang.startsWith("hi")) ? "Magpie-Multilingual.Female.Calm" : "Magpie-Multilingual.Female.Neutral";
-                                  com.google.gson.JsonObject payload = new com.google.gson.JsonObject();
-                                  payload.addProperty("model", "nvidia/magpie-tts-multilingual");
-                                  payload.addProperty("input", text.length() > 800 ? text.substring(0, 800) : text);
-                                  payload.addProperty("voice", voiceName); payload.addProperty("response_format", "mp3");
-                                  try (java.io.OutputStream os = conn.getOutputStream()) { os.write(payload.toString().getBytes("UTF-8")); }
-                                  if (conn.getResponseCode() == 200) {
-                                      java.io.File mp3File = new java.io.File(getCacheDir(), "zoreno_nvidia_tts.mp3");
-                                      try (java.io.InputStream is = conn.getInputStream(); java.io.FileOutputStream fos = new java.io.FileOutputStream(mp3File)) {
-                                          byte[] buf = new byte[4096]; int n; while ((n = is.read(buf)) != -1) fos.write(buf, 0, n);
-                                      }
-                                      if (mp3File.length() > 200) {
-                                          playedCloud = true;
-                                          runOnUiThread(() -> {
-                                              try {
-                                                  if (zorenoMediaPlayer != null) zorenoMediaPlayer.release();
-                                                  zorenoMediaPlayer = new android.media.MediaPlayer();
-                                                  zorenoMediaPlayer.setDataSource(mp3File.getAbsolutePath());
-                                                  zorenoMediaPlayer.prepare(); zorenoMediaPlayer.start();
-                                              } catch (Exception ex) {}
-                                          });
-                                      }
-                                  }
-                              } catch (Exception ignored) {}
-                              if (!playedCloud && zorenoTts != null && zorenoTtsReady) {
-                                  runOnUiThread(() -> {
-                                      java.util.Locale loc = java.util.Locale.forLanguageTag(lang != null ? lang : "en-IN");
-                                      selectBestNaturalVoice(loc);
-                                      zorenoTts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "zoreno_utt");
-                                  });
-                              }
-                          }).start();
-                      }
-                      @android.webkit.JavascriptInterface
-                      public void speak(String text, String lang) { speakNeural(text, lang); }
-                      @android.webkit.JavascriptInterface
-                      public void stop() {
-                          runOnUiThread(() -> {
-                              try { if (zorenoMediaPlayer != null && zorenoMediaPlayer.isPlaying()) zorenoMediaPlayer.stop(); } catch (Exception ignored) {}
-                              if (zorenoTts != null) zorenoTts.stop();
-                          });
-                      }
-                  }, "AndroidTTS");
-
-                  webView.addJavascriptInterface(new Object() {
-                      @android.webkit.JavascriptInterface
-                      public String getString(String key, String defVal) { return getSharedPreferences("ZorenoQuotaPrefs", MODE_PRIVATE).getString(key, defVal); }
-                      @android.webkit.JavascriptInterface
-                      public void setString(String key, String val) { getSharedPreferences("ZorenoQuotaPrefs", MODE_PRIVATE).edit().putString(key, val).apply(); }
-                      @android.webkit.JavascriptInterface
-                      public boolean isFromPlayStore() { return isInstalledFromPlayStore(); }
-                  }, "AndroidPrefs");
-
-                  webView.addJavascriptInterface(new Object() {
-                      @android.webkit.JavascriptInterface
-                      public void downloadFile(String base64OrUrl, String fileName, String mimeType) { saveMediaStore(base64OrUrl, fileName, mimeType); }
-                      @android.webkit.JavascriptInterface
-                      public void saveBase64File(String base64OrUrl, String fileName, String mimeType) { saveMediaStore(base64OrUrl, fileName, mimeType); }
-                      @android.webkit.JavascriptInterface
-                      public void downloadPdf(String base64OrUrl, String fileName) { saveMediaStore(base64OrUrl, fileName, "application/pdf"); }
-                      @android.webkit.JavascriptInterface
-                      public void downloadImage(String base64OrUrl, String fileName) { saveMediaStore(base64OrUrl, fileName, "image/jpeg"); }
-                      private void saveMediaStore(String base64OrUrl, String fileName, String mimeType) {
+                      public void saveBase64(String base64OrUrl, String fileName) {
                           try {
                               String pure = base64OrUrl.contains(",") ? base64OrUrl.split(",")[1] : base64OrUrl;
                               byte[] bytes = android.util.Base64.decode(pure, android.util.Base64.DEFAULT);
-                              String safeName = (fileName != null && !fileName.isEmpty()) ? fileName : ("Zoreno_" + System.currentTimeMillis());
-                              String safeMime = (mimeType != null && !mimeType.isEmpty()) ? mimeType : (safeName.endsWith(".pdf") ? "application/pdf" : "image/jpeg");
-                              boolean isImg = safeMime.startsWith("image/");
+                              String safeName = (fileName != null && !fileName.isEmpty()) ? fileName : ("Zoreno_" + System.currentTimeMillis() + ".jpg");
+                              boolean isImg = safeName.endsWith(".jpg") || safeName.endsWith(".png");
+                              String mime = safeName.endsWith(".pdf") ? "application/pdf" : (safeName.endsWith(".vcf") ? "text/vcard" : "image/jpeg");
                               if (android.os.Build.VERSION.SDK_INT >= 29) {
                                   android.content.ContentValues cv = new android.content.ContentValues();
                                   cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, safeName);
-                                  cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, safeMime);
+                                  cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
                                   cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, isImg ? (android.os.Environment.DIRECTORY_PICTURES + "/Zoreno") : (android.os.Environment.DIRECTORY_DOWNLOADS + "/Zoreno"));
                                   android.net.Uri col = isImg ? android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI : android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
                                   android.net.Uri uri = getContentResolver().insert(col, cv);
-                                  if (uri != null) {
-                                      try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) { if (os != null) os.write(bytes); }
-                                  }
-                              } else {
-                                  java.io.File dir = android.os.Environment.getExternalStoragePublicDirectory(isImg ? android.os.Environment.DIRECTORY_PICTURES : android.os.Environment.DIRECTORY_DOWNLOADS);
-                                  if (!dir.exists()) dir.mkdirs();
-                                  try (java.io.FileOutputStream fos = new java.io.FileOutputStream(new java.io.File(dir, safeName))) { fos.write(bytes); }
+                                  if (uri != null) try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) { if (os != null) os.write(bytes); }
                               }
-                              runOnUiThread(() -> android.widget.Toast.makeText(MainActivity.this, isImg ? "Saved to Gallery (Pictures/Zoreno)" : "Saved to Downloads/Zoreno", android.widget.Toast.LENGTH_SHORT).show());
                           } catch (Exception ignored) {}
                       }
                   }, "AndroidDownloader");
 
                   webView.addJavascriptInterface(new Object() {
                       @android.webkit.JavascriptInterface
-                      public void shareText(String text) {
-                          try {
-                              android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND);
-                              i.setType("text/plain"); i.putExtra(android.content.Intent.EXTRA_TEXT, text);
-                              startActivity(android.content.Intent.createChooser(i, "Share via"));
-                          } catch (Exception ignored) {}
+                      public void speakNeural(String text, String lang) {
+                          if (zorenoTts != null && zorenoTtsReady) {
+                              runOnUiThread(() -> {
+                                  zorenoTts.setLanguage(java.util.Locale.forLanguageTag(lang != null ? lang : "en-IN"));
+                                  zorenoTts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "zoreno_utt");
+                              });
+                          }
                       }
                       @android.webkit.JavascriptInterface
-                      public void shareFile(String base64Data, String fileName, String mimeType) {
-                          try {
-                              String pure = base64Data.contains(",") ? base64Data.split(",")[1] : base64Data;
-                              byte[] bytes = android.util.Base64.decode(pure, android.util.Base64.DEFAULT);
-                              java.io.File outFile = new java.io.File(getCacheDir(), fileName);
-                              try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) { fos.write(bytes); }
-                              android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", outFile);
-                              android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND);
-                              i.setType(mimeType != null ? mimeType : "*/*");
-                              i.putExtra(android.content.Intent.EXTRA_STREAM, uri);
-                              i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                              startActivity(android.content.Intent.createChooser(i, "Share via"));
-                          } catch (Exception ignored) {}
-                      }
-                      @android.webkit.JavascriptInterface
-                      public void shareImageAndText(String base64Png, String captionText) { shareFile(base64Png, "Zoreno_Share.png", "image/png"); }
-                      @android.webkit.JavascriptInterface
-                      public String consumePendingShare() {
-                          String out = zorenoPendingShareJson;
-                          zorenoPendingShareJson = "";
-                          return out != null ? out : "";
-                      }
-                  }, "AndroidShare");
+                      public void stop() { if (zorenoTts != null) zorenoTts.stop(); }
+                  }, "AndroidTTS");
+              """
 
-                  webView.addJavascriptInterface(new Object() {
-                      @android.webkit.JavascriptInterface
-                      public void showNotification(String title, String msg) {
-                          String clean = ZorenoNotifWorker.cleanPreview(msg);
-                          if (!clean.isEmpty()) ZorenoNotifWorker.showNotif(MainActivity.this, title, clean);
-                      }
-                      @android.webkit.JavascriptInterface
-                      public String getFcmToken() {
-                          return getSharedPreferences("ZorenoQuotaPrefs", MODE_PRIVATE).getString("zorenoFcmToken", "");
-                      }
-                  }, "AndroidNotif");
-                  """
-
-                  if "AndroidInsets" not in code:
-                      if "webView.loadUrl(" in code:
-                          code = re.sub(r'(webView\.loadUrl\s*\()', lambda m: js_bridge + "\n" + m.group(1), code, count=1)
-                      else:
-                          code = re.sub(r'(setJavaScriptEnabled\s*\(\s*true\s*\)\s*;)', lambda m: m.group(1) + "\n" + js_bridge, code, count=1)
+              if "AndroidAds" not in code:
+                  if "webView.loadUrl(" in code:
+                      code = re.sub(r'(webView\.loadUrl\s*\()', lambda m: js_bridge + "\n" + m.group(1), code, count=1)
+                  else:
+                      code = re.sub(r'(setJavaScriptEnabled\s*\(\s*true\s*\)\s*;)', lambda m: m.group(1) + "\n" + js_bridge, code, count=1)
 
               with open(java_file, "w", encoding="utf-8") as f:
                   f.write(code)
 
-          # 4. Patch AndroidManifest.xml (FCM Service, Share Target Intents, Deep Links, AD_ID, Screenshot Callback)
           if os.path.exists("AndroidManifest.xml"):
               with open("AndroidManifest.xml", "r", encoding="utf-8", errors="ignore") as f:
                   mf = f.read()
@@ -1577,83 +549,16 @@ jobs:
               mf = re.sub(r'android:icon="[^"]*"', 'android:icon="@mipmap/ic_launcher"', mf)
               mf = re.sub(r'android:roundIcon="[^"]*"', 'android:roundIcon="@mipmap/ic_launcher_round"', mf)
 
-              req_perms = [
-                  "android.permission.CAMERA",
-                  "android.permission.RECORD_AUDIO",
-                  "android.permission.MODIFY_AUDIO_SETTINGS",
-                  "android.permission.ACCESS_FINE_LOCATION",
-                  "android.permission.ACCESS_COARSE_LOCATION",
-                  "android.permission.POST_NOTIFICATIONS",
-                  "android.permission.WAKE_LOCK",
-                  "android.permission.DETECT_SCREEN_CAPTURE",
-                  "com.google.android.gms.permission.AD_ID",
-                  "com.android.vending.BILLING",
-              ]
-              perm_block = ""
-              for p in req_perms:
+              for p in ["android.permission.CAMERA", "android.permission.RECORD_AUDIO", "android.permission.POST_NOTIFICATIONS", "com.google.android.gms.permission.AD_ID", "com.android.vending.BILLING"]:
                   if p not in mf:
-                      perm_block += f'    <uses-permission android:name="{p}" />\n'
-              if "android.hardware.camera" not in mf:
-                  perm_block += '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n'
-              if perm_block:
-                  mf = mf.replace("<application", perm_block + "    <application", 1)
+                      mf = mf.replace("<application", f'    <uses-permission android:name="{p}" />\n    <application', 1)
 
               if "windowSoftInputMode" not in mf:
                   mf = mf.replace("<activity ", '<activity android:windowSoftInputMode="adjustResize" ', 1)
-              else:
-                  mf = re.sub(r'android:windowSoftInputMode="[^"]*"', 'android:windowSoftInputMode="adjustResize"', mf)
-
-              if "android:launchMode" not in mf:
-                  mf = mf.replace("<activity ", '<activity android:launchMode="singleTop" ', 1)
-
-              # Add Android Share Target (Gallery Photos / Text -> Zoreno) & tokoplatforms.in Deep Links
-              share_and_deeplink_filters = """
-                  <intent-filter>
-                      <action android:name="android.intent.action.SEND" />
-                      <category android:name="android.intent.category.DEFAULT" />
-                      <data android:mimeType="image/*" />
-                  </intent-filter>
-                  <intent-filter>
-                      <action android:name="android.intent.action.SEND_MULTIPLE" />
-                      <category android:name="android.intent.category.DEFAULT" />
-                      <data android:mimeType="image/*" />
-                  </intent-filter>
-                  <intent-filter>
-                      <action android:name="android.intent.action.SEND" />
-                      <category android:name="android.intent.category.DEFAULT" />
-                      <data android:mimeType="text/plain" />
-                  </intent-filter>
-                  <intent-filter>
-                      <action android:name="android.intent.action.VIEW" />
-                      <category android:name="android.intent.category.DEFAULT" />
-                      <category android:name="android.intent.category.BROWSABLE" />
-                      <data android:scheme="https" android:host="tokoplatforms.in" />
-                  </intent-filter>
-              """
-              if "android.intent.action.SEND" not in mf:
-                  mf = mf.replace("</activity>", share_and_deeplink_filters + "\n        </activity>", 1)
-
-              # Register FCM Service & Default Notification Icon/Channel
-              fcm_block = """
-                  <service
-                      android:name=".ZorenoFirebaseMessagingService"
-                      android:exported="false">
-                      <intent-filter>
-                          <action android:name="com.google.firebase.MESSAGING_EVENT" />
-                      </intent-filter>
-                  </service>
-                  <meta-data
-                      android:name="com.google.firebase.messaging.default_notification_icon"
-                      android:resource="@drawable/ic_stat_zoreno" />
-                  <meta-data
-                      android:name="com.google.firebase.messaging.default_notification_channel_id"
-                      android:value="zoreno_dm_channel_v5" />
-              """
-              if "ZorenoFirebaseMessagingService" not in mf:
-                  mf = mf.replace("</application>", fcm_block + "\n    </application>", 1)
-
               if "com.google.android.gms.ads.APPLICATION_ID" not in mf:
                   mf = mf.replace("</application>", f'    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{app_id}" />\n    </application>', 1)
+              if "ZorenoFirebaseMessagingService" not in mf:
+                  mf = mf.replace("</application>", '    <service android:name=".ZorenoFirebaseMessagingService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter></service>\n    </application>', 1)
               if "androidx.core.content.FileProvider" not in mf:
                   mf = mf.replace("</application>", '    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" /></provider>\n    </application>', 1)
 
@@ -1668,9 +573,7 @@ jobs:
                   <item name="android:statusBarColor">@android:color/transparent</item>
                   <item name="android:navigationBarColor">@android:color/transparent</item>
                   <item name="android:windowLightStatusBar">true</item>
-                  <item name="android:windowFullscreen">false</item>
                   <item name="android:fitsSystemWindows">false</item>
-                  <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="27">shortEdges</item>
                   <item name="android:windowBackground">#FFFFFF</item>
                   <item name="android:windowSplashScreenBackground" tools:targetApi="31">#FFFFFF</item>
                   <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/ic_empty_splash</item>
@@ -1726,8 +629,8 @@ jobs:
                   applicationId = "$APP_ID"
                   minSdk = 24
                   targetSdk = 36
-                  versionCode = 16
-                  versionName = "2.4.1"
+                  versionCode = 17
+                  versionName = "3.4.1"
               }
               signingConfigs {
                   create("release") {
@@ -1755,19 +658,12 @@ jobs:
               implementation("com.google.android.material:material:1.12.0")
               implementation("androidx.activity:activity:1.9.3")
               implementation("androidx.core:core:1.13.1")
-              implementation("androidx.constraintlayout:constraintlayout:2.2.0")
               implementation("androidx.webkit:webkit:1.12.1")
-              implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
-              implementation("androidx.core:core-splashscreen:1.0.1")
               implementation("androidx.work:work-runtime:2.9.1")
-              implementation("com.google.guava:guava:32.1.3-android")
-              implementation("com.google.android.play:app-update:2.1.0")
-              implementation("com.google.android.play:review:2.0.2")
               implementation("com.google.android.gms:play-services-ads:23.6.0")
               implementation("com.google.firebase:firebase-messaging:24.1.0")
               implementation("com.android.billingclient:billing:8.0.0")
               implementation("com.google.code.gson:gson:2.11.0")
-              implementation("androidx.browser:browser:1.8.0")
           }
           EOF
 
@@ -1777,7 +673,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: zoreno-v2.4.1-production-release
+          name: zoreno-v3.4.1-release
           path: |
             app/build/outputs/apk/**/*.apk
             app/build/outputs/bundle/**/*.aab
