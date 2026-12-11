@@ -1,0 +1,344 @@
+/* =========================================
+   ZORENO HOME.CSS — EXACT 3D GEL & NEON UI
+   ========================================= */
+#homeScreen {
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 0 18px;
+}
+
+/* Top Header */
+.home-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    flex-shrink: 0;
+}
+
+.home-title {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.7px;
+    color: var(--text-primary);
+    line-height: 1.1;
+}
+
+.home-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.home-icon-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 20px;
+    padding: 4px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.home-icon-btn:active {
+    opacity: 0.6;
+}
+
+/* Soft Lavender Glowing Search Pill */
+.home-search-wrap {
+    width: 100%;
+    height: 44px;
+    flex-shrink: 0;
+    background: linear-gradient(180deg, #f8f6ff 0%, #f1ecff 100%);
+    border: 1.5px solid #ffffff;
+    border-radius: 24px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+    box-shadow:
+        0 8px 22px rgba(124, 58, 237, 0.1),
+        0 2px 6px rgba(15, 7, 68, 0.04),
+        inset 0 2px 4px rgba(255, 255, 255, 0.95),
+        inset 0 -2px 5px rgba(139, 92, 246, 0.08);
+    cursor: pointer;
+}
+
+body.dark-mode .home-search-wrap {
+    background: #151a2b;
+    border-color: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.home-search-wrap i {
+    font-size: 16px;
+    color: var(--text-primary);
+}
+
+.home-search-wrap input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight: 500;
+    pointer-events: none;
+}
+
+.home-search-wrap input::placeholder {
+    color: var(--text-secondary);
+}
+
+/* 3D Gel Filter Pills */
+.home-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+    flex-shrink: 0;
+}
+
+.home-tab {
+    height: 36px;
+    border-radius: 999px;
+    border: 1.5px solid #ffffff;
+    background: linear-gradient(180deg, #ffffff 0%, #f5f2ff 100%);
+    color: var(--text-primary);
+    font-size: 12.8px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow:
+        0 6px 16px rgba(124, 58, 237, 0.09),
+        inset 0 1.5px 3px rgba(255, 255, 255, 1),
+        inset 0 -2px 4px rgba(139, 92, 246, 0.08);
+    transition: transform 0.14s ease;
+}
+
+body.dark-mode .home-tab {
+    background: #151a2b;
+    border-color: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.home-tab:active {
+    transform: scale(0.96);
+}
+
+.home-tab.active {
+    background: linear-gradient(135deg, #a855f7 0%, #7c3aed 55%, #5b21b6 100%);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.45);
+    box-shadow:
+        0 8px 18px rgba(124, 58, 237, 0.36),
+        inset 0 2px 4px rgba(255, 255, 255, 0.45);
+}
+
+/* Scrollable Inner List Only (Page Never Stretches!) */
+.home-chats-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    scrollbar-width: none;
+}
+
+.home-chats-list::-webkit-scrollbar {
+    display: none;
+}
+
+.chat-row {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 11px 2px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.chat-row:active {
+    opacity: 0.72;
+}
+
+.chat-av-wrap {
+    width: 50px;
+    height: 50px;
+    min-width: 50px;
+    border-radius: 50%;
+    position: relative;
+}
+
+.chat-av-wrap img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+}
+
+.chat-online-dot {
+    position: absolute;
+    right: 1px;
+    bottom: 1px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #10b981;
+    border: 2.5px solid var(--bg-main);
+}
+
+.chat-row-body {
+    flex: 1;
+    min-width: 0;
+    padding-bottom: 11px;
+    border-bottom: 1px solid var(--border-light);
+}
+
+.chat-row:last-child .chat-row-body {
+    border-bottom: none;
+}
+
+.chat-row-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 3px;
+}
+
+.chat-row-name {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 800;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.chat-row-time {
+    font-size: 11.8px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+}
+
+.chat-row-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.chat-row-preview {
+    margin: 0;
+    font-size: 13.2px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.chat-preview-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border-light);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.chat-unread-badge {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--accent-grad);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+/* Centered Empty State — Fits Cleanly on Small & Large Phones */
+.home-empty-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0 16px 24px 16px;
+}
+
+.empty-bubble-svg {
+    width: clamp(135px, 38vw, 168px);
+    height: auto;
+    margin-bottom: 6px;
+    filter: drop-shadow(0 14px 24px rgba(139, 92, 246, 0.28));
+}
+
+.home-empty-state h2 {
+    margin: 0 0 8px 0;
+    font-size: clamp(19px, 5.2vw, 22px);
+    font-weight: 800;
+    letter-spacing: -0.3px;
+    color: var(--text-primary);
+}
+
+.home-empty-state p {
+    margin: 0 0 22px 0;
+    font-size: clamp(13px, 3.6vw, 14.5px);
+    line-height: 1.45;
+    color: var(--text-secondary);
+    max-width: 235px;
+}
+
+/* Exact 3D Translucent Lavender Gel "Start Chat" Pill */
+.empty-start-btn {
+    height: 44px;
+    padding: 0 30px;
+    border-radius: 999px;
+    border: 1.5px solid rgba(255, 255, 255, 0.95);
+    background:
+        radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0.92) 0%, rgba(237, 226, 255, 0.86) 65%, rgba(216, 180, 254, 0.72) 100%);
+    color: #120944;
+    font-size: 14.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow:
+        0 10px 26px rgba(147, 51, 234, 0.24),
+        0 3px 10px rgba(124, 58, 237, 0.14),
+        inset 0 2px 5px rgba(255, 255, 255, 1),
+        inset 0 -3px 8px rgba(168, 85, 247, 0.26);
+    cursor: pointer;
+    transition: transform 0.14s ease;
+}
+
+body.dark-mode .empty-start-btn {
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.32), rgba(99, 102, 241, 0.25));
+    border-color: rgba(192, 132, 252, 0.4);
+    color: #ffffff;
+    box-shadow: 0 10px 24px rgba(124, 58, 237, 0.3);
+}
+
+.empty-start-btn:active {
+    transform: scale(0.95);
+}

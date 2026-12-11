@@ -1,0 +1,69 @@
+.set-profile-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 20px;
+    background: var(--bg-card);
+    border: 1.4px solid var(--border-light);
+    box-shadow: 0 5px 16px rgba(109, 40, 217, 0.05);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.set-prof-av { width: 52px; height: 52px; border-radius: 50%; position: relative; flex-shrink: 0; }
+.set-prof-av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.set-verified-dot { position: absolute; right: -2px; bottom: -2px; width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(135deg, #38bdf8, #7c3aed); border: 2px solid #fff; color: #fff; font-size: 9px; display: flex; align-items: center; justify-content: center; }
+.set-prof-info { flex: 1; min-width: 0; }
+.set-prof-info h3 { margin: 0 0 2px; font-size: 16px; font-weight: 800; color: var(--text-primary); }
+.set-prof-info p { margin: 0; font-size: 12.8px; color: var(--text-muted); }
+
+.set-group-card {
+    border-radius: 20px;
+    background: var(--bg-card);
+    border: 1.4px solid var(--border-light);
+    overflow: hidden;
+    box-shadow: 0 5px 16px rgba(109, 40, 217, 0.05);
+    flex-shrink: 0;
+}
+.set-row { display: flex; align-items: center; gap: 11px; padding: 13px 14px; border-bottom: 1px solid var(--border-light); cursor: pointer; }
+.set-row:last-child { border-bottom: none; }
+.set-icon { width: 32px; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0; }
+.set-icon.purple { color: #7c3aed; }
+.set-icon.indigo { color: #4f46e5; }
+.set-icon.violet { color: #9333ea; }
+.set-icon.red { color: #ef4444; }
+.set-row-text { flex: 1; min-width: 0; }
+.set-row-text h4 { margin: 0 0 2px; font-size: 14.2px; font-weight: 800; color: var(--text-primary); }
+.set-row-text p { margin: 0; font-size: 11.8px; color: var(--text-muted); line-height: 1.3; }
+.set-pill-tag { padding: 4px 10px; border-radius: 999px; background: var(--bg-soft); color: var(--text-primary); font-size: 11.5px; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+.set-arrow { font-size: 12px; color: var(--text-muted); flex-shrink: 0; }
+.set-footer { text-align: center; padding: 10px 0 8px; font-size: 12px; color: var(--text-muted); flex-shrink: 0; }
+.set-footer p { margin: 0 0 4px; }
+.policy-link { color: var(--text-muted); text-decoration: none; font-weight: 600; cursor: pointer; }
+.policy-link:active { color: #7c3aed; }
+
+/* Clean Country & Language Picker Sheet */
+.lc-sheet { width: 100%; max-width: 360px; max-height: 76dvh; background: var(--bg-card); border-radius: 24px; padding: 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.25); }
+.lc-head { display: flex; align-items: center; justify-content: space-between; }
+.lc-head h3 { margin: 0; font-size: 17px; font-weight: 800; color: var(--text-primary); }
+.lc-lang-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lc-lang-btn { height: 40px; border-radius: 14px; border: 1.5px solid var(--border-light); background: var(--bg-soft); color: var(--text-primary); font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.lc-lang-btn.active { background: var(--accent-grad); color: #ffffff; border-color: transparent; }
+
+.lc-search-box {
+    height: 44px;
+    border-radius: 999px;
+    background: var(--bg-soft);
+    border: 1.5px solid var(--border-light);
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.lc-search-box i { color: var(--text-muted); font-size: 14px; }
+.lc-search-box input { flex: 1; border: none; background: transparent; color: var(--text-primary); font-size: 14px; font-weight: 500; }
+
+.lc-country-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; scrollbar-width: none; }
+.lc-country-list::-webkit-scrollbar { display: none; }
+.lc-country-item { padding: 11px 14px; border-radius: 14px; background: var(--bg-soft); color: var(--text-primary); font-size: 13.8px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+.lc-country-item.active { border: 1.5px solid #7c3aed; color: #7c3aed; font-weight: 800; background: var(--bg-card); }

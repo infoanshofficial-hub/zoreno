@@ -1,0 +1,469 @@
+@import url('https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@600;700;800&family=Roboto:wght@400;500;700;900&display=swap');
+
+/* =========================================================
+   [BOARD 1] THEME VARIABLES & RESET (YOUTUBE-STYLE ROBOTO)
+   ========================================================= */
+:root {
+    --bg-main: #ffffff;
+    --bg-soft: #f5f2ff;
+    --bg-card: #ffffff;
+    --text-primary: #0f0744;
+    --text-secondary: #58527a;
+    --text-muted: #8c87a8;
+    --accent: #7c3aed;
+    --accent-grad: linear-gradient(135deg, #9b4dff 0%, #6d28d9 100%);
+    --border-light: rgba(139, 92, 246, 0.14);
+}
+
+body.dark-mode {
+    --bg-main: #090c15;
+    --bg-soft: #151a2b;
+    --bg-card: #121726;
+    --text-primary: #f8fafc;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
+    --border-light: rgba(255, 255, 255, 0.09);
+}
+
+body.eye-care-mode {
+    --bg-main: #f4e8c1;
+    --bg-soft: #ebdca9;
+    --bg-card: #f8eed0;
+    --text-primary: #2c2216;
+    --text-secondary: #5c4b32;
+    --text-muted: #7c694b;
+    --border-light: rgba(92, 75, 50, 0.16);
+}
+
+* {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--bg-main);
+    color: var(--text-primary);
+    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, .home-title, .prof-page-title {
+    font-family: 'Roboto Condensed', 'Roboto', sans-serif;
+    letter-spacing: -0.2px;
+}
+
+button, input, textarea {
+    font: inherit;
+    outline: none;
+}
+
+.app-screen {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    display: none;
+    background: var(--bg-main);
+}
+
+.app-screen.active {
+    display: flex;
+    flex-direction: column;
+}
+
+/* =========================================================
+   [BOARD 2] FLOATING 5-SLOT BOTTOM NAVIGATION BAR
+   ========================================================= */
+.bottom-nav {
+    position: fixed;
+    left: 50%;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    width: calc(100% - 28px);
+    max-width: 390px;
+    height: 54px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, #f6f2ff 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.95);
+    border-radius: 28px;
+    box-shadow:
+        0 10px 28px rgba(124, 58, 237, 0.16),
+        0 3px 10px rgba(109, 40, 217, 0.08),
+        inset 0 2px 4px rgba(255, 255, 255, 1),
+        inset 0 -3px 8px rgba(168, 85, 247, 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0 10px;
+    z-index: 1000;
+}
+
+body.dark-mode .bottom-nav {
+    background: linear-gradient(180deg, #171d2f 0%, #111624 100%);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+}
+
+.nav-btn {
+    flex: 1;
+    height: 100%;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 0;
+    cursor: pointer;
+    position: relative;
+}
+
+.nav-btn i { font-size: 17px; line-height: 1; }
+.nav-btn span { font-size: 10px; font-weight: 700; line-height: 1.1; }
+.nav-btn.active { color: var(--accent); }
+
+.nav-btn.active::after {
+    content: "";
+    position: absolute;
+    bottom: 4px;
+    width: 24px;
+    height: 2.5px;
+    border-radius: 99px;
+    background: linear-gradient(90deg, #a855f7, #6d28d9);
+}
+
+.nav-ai-orb {
+    width: 50px;
+    height: 50px;
+    min-width: 50px;
+    border-radius: 50%;
+    border: 2.5px solid #ffffff;
+    background: #ffffff;
+    padding: 0;
+    margin: -4px 4px 0 4px;
+    box-shadow: 0 6px 18px rgba(124, 58, 237, 0.34), 0 0 14px rgba(56, 189, 248, 0.28);
+    cursor: pointer;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+body.dark-mode .nav-ai-orb { border-color: #1e293b; }
+.nav-ai-orb:active { transform: scale(0.92); }
+.nav-ai-orb img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+
+/* =========================================================
+   [BOARD 3] LIVE VOICE WAVEFORM RECORDER BAR
+   ========================================================= */
+.z-voice-bar {
+    width: 100%;
+    min-height: 54px;
+    padding: 8px 10px 8px 14px;
+    border-radius: 28px;
+    background: linear-gradient(135deg, #1b2030 0%, #262c40 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.28);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    color: #ffffff;
+}
+
+.z-voice-waves {
+    flex: 1;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    overflow: hidden;
+}
+
+.z-voice-waves span {
+    width: 4px;
+    height: 6px;
+    border-radius: 99px;
+    background: linear-gradient(180deg, #60a5fa 0%, #818cf8 55%, #a855f7 100%);
+    transition: height 0.08s ease;
+}
+
+.z-voice-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.z-voice-stop-btn { width: 40px; height: 36px; border-radius: 18px; border: none; background: rgba(255, 255, 255, 0.16); color: #fff; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.z-voice-send-btn { width: 42px; height: 36px; border-radius: 18px; border: none; background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.45); cursor: pointer; }
+
+/* =========================================================
+   [BOARD 4] COMPACT TOAST
+   ========================================================= */
+.z-toast {
+    position: fixed;
+    bottom: 84px;
+    left: 50%;
+    transform: translate(-50%, 14px);
+    background: #141724;
+    color: #ffffff;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 9999;
+    white-space: nowrap;
+}
+
+.z-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* =========================================================
+   [BOARD 5] OFFLINE BANNER & ADMOB NATIVE / REWARDED AD CARDS
+   ========================================================= */
+.z-offline-bar {
+    position: fixed;
+    top: env(safe-area-inset-top, 0px);
+    left: 0;
+    right: 0;
+    background: #ef4444;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
+    padding: 6px 12px;
+    z-index: 9999;
+    display: none;
+}
+.z-offline-bar.show { display: block; }
+
+.z-native-ad-card {
+    width: 100%;
+    padding: 12px 13px;
+    border-radius: 18px;
+    background: var(--bg-card);
+    border: 1.4px solid var(--border-light);
+    box-shadow: 0 5px 16px rgba(109, 40, 217, 0.06);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    position: relative;
+    flex-shrink: 0;
+}
+.z-native-ad-card.slim { padding: 10px 12px; margin: 4px 0; }
+
+.z-ad-top-meta {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+}
+.z-ad-badge {
+    padding: 1px 6px;
+    border-radius: 5px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-soft);
+    color: var(--text-muted);
+    font-size: 9.5px;
+    font-weight: 800;
+}
+.z-ad-choices { font-size: 11px; color: #38bdf8; }
+
+.z-ad-body {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+}
+.z-ad-icon {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    border-radius: 12px;
+    background: var(--bg-soft);
+    color: #7c3aed;
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.z-ad-txt { flex: 1; min-width: 0; }
+.z-ad-txt h4 { margin: 0 0 2px; font-size: 13.8px; font-weight: 800; color: var(--text-primary); }
+.z-ad-txt p { margin: 0; font-size: 11.8px; color: var(--text-secondary); line-height: 1.3; }
+.z-ad-cta {
+    height: 34px;
+    padding: 0 15px;
+    border-radius: 999px;
+    border: none;
+    background: linear-gradient(135deg, #9333ea 0%, #6d28d9 100%);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.z-reward-card {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 13px 14px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
+    border: 1.4px solid rgba(124, 58, 237, 0.22);
+}
+body.dark-mode .z-reward-card { background: rgba(124, 58, 237, 0.16); }
+.z-reward-ic { width: 40px; height: 40px; min-width: 40px; border-radius: 12px; background: var(--bg-card); color: #7c3aed; font-size: 18px; display: flex; align-items: center; justify-content: center; }
+
+/* =========================================================
+   [BOARD 6] CUSTOM ZORENO APP LOADER (44543.png) & IMAGE VIEWER
+   ========================================================= */
+.z-app-loader {
+    position: fixed;
+    inset: 0;
+    background: var(--bg-main);
+    z-index: 99999;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    transition: opacity 0.25s ease;
+}
+.z-app-loader.hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.z-spinner-wrap {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.z-spinner-ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    animation: zSpinArc 1.15s linear infinite;
+}
+.z-spinner-logo {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    object-fit: cover;
+    box-shadow: 0 6px 18px rgba(124, 58, 237, 0.28);
+}
+@keyframes zSpinArc {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+.z-loader-retry {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    text-align: center;
+}
+.z-loader-retry.show { display: flex; }
+.z-loader-retry p { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--text-secondary); }
+.z-loader-retry button {
+    height: 38px;
+    padding: 0 22px;
+    border-radius: 999px;
+    border: none;
+    background: var(--accent-grad);
+    color: #fff;
+    font-size: 13.5px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+/* Fullscreen Image Viewer (Cross + 3-Dot Download) */
+.z-img-viewer {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 7, 14, 0.96);
+    z-index: 9998;
+    display: none;
+    flex-direction: column;
+}
+.z-img-viewer.open { display: flex; }
+.z-iv-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 10px 16px;
+    position: relative;
+}
+.z-iv-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    font-size: 17px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+.z-iv-menu {
+    position: absolute;
+    top: calc(58px + env(safe-area-inset-top, 0px));
+    right: 16px;
+    background: #1a2033;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    padding: 6px;
+    display: none;
+    min-width: 145px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+.z-iv-menu.open { display: block; }
+.z-iv-menu button {
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: #ffffff;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    cursor: pointer;
+}
+.z-iv-stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+}
+.z-iv-stage img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 8px;
+}
+
+/* Hide Native Ad Container Until Real AdMob Ad Loads */
+.z-native-ad-card { display: none; }
+.z-native-ad-card.ad-loaded { display: flex; }

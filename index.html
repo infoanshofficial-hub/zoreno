@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+    <title>Zoreno</title>
+    <meta name="theme-color" content="#7c3aed">
+    <link rel="manifest" href="manifest.json">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@600;700;800&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+
+    <!-- Clean Modular CSS (Cache-Busted v6) -->
+    <link rel="stylesheet" href="base.css?v=6">
+    <link rel="stylesheet" href="auth.css?v=6">
+    <link rel="stylesheet" href="home.css?v=6">
+    <link rel="stylesheet" href="ai.css?v=6">
+    <link rel="stylesheet" href="chat.css?v=6">
+    <link rel="stylesheet" href="focus.css?v=6">
+    <link rel="stylesheet" href="tools.css?v=6">
+    <link rel="stylesheet" href="profile.css?v=6">
+    <link rel="stylesheet" href="plans.css?v=6">
+    <link rel="stylesheet" href="settings.css?v=6">
+</head>
+<body>
+
+    <div id="zToast" class="z-toast"></div>
+
+    <!-- Confirm Modal -->
+    <div id="zConfirmModal" class="z-modal-overlay" onclick="closeZConfirmModal()">
+        <div class="z-modal-card" onclick="event.stopPropagation()">
+            <h3 id="zConfirmTitle">Clear Chat?</h3>
+            <p id="zConfirmText">Are you sure you want to delete this conversation?</p>
+            <div class="z-modal-actions">
+                <button type="button" class="z-btn-cancel" onclick="closeZConfirmModal()">Cancel</button>
+                <button type="button" id="zConfirmOkBtn" class="z-btn-danger">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Country & Language Picker Card -->
+    <div id="langCountryModal" class="z-modal-overlay" onclick="closeLangCountryModal()">
+        <div class="lc-sheet" onclick="event.stopPropagation()">
+            <div class="lc-head">
+                <h3 data-i18n="countryLangTitle">Country &amp; Language</h3>
+                <button type="button" class="ai-edit-cancel-btn" onclick="closeLangCountryModal()">✕</button>
+            </div>
+
+            <div class="lc-lang-toggle">
+                <button type="button" id="langBtnEn" class="lc-lang-btn active" onclick="selectAppLanguage('en')">English</button>
+                <button type="button" id="langBtnHi" class="lc-lang-btn" onclick="selectAppLanguage('hi')">हिन्दी (Hindi)</button>
+            </div>
+
+            <div class="lc-search-box">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="countrySearchInput" placeholder="Search country..." oninput="renderCountryList(this.value)">
+            </div>
+
+            <div id="countryListContainer" class="lc-country-list"></div>
+        </div>
+    </div>
+
+    <!-- AI Saved Chats Drawer -->
+    <div id="aiHistoryOverlay" class="z-modal-overlay" onclick="closeAiHistoryDrawer()">
+        <div class="ai-history-sheet" onclick="event.stopPropagation()">
+            <div class="ai-history-head">
+                <h3 data-i18n="savedChats">Saved Chats</h3>
+                <button type="button" class="ai-new-chat-pill" onclick="createFreshAiSession()">
+                    <i class="fa-solid fa-plus"></i> <span data-i18n="newChat">New Chat</span>
+                </button>
+            </div>
+            <div id="aiHistoryList" class="ai-history-list"></div>
+        </div>
+    </div>
+
+    <!-- ================= [SCREEN 1] HOME / CHATS ================= -->
+    <section id="homeScreen" class="app-screen">
+        <header class="home-header">
+            <h1 class="home-title">Chats</h1>
+            <div class="home-header-actions">
+                <button type="button" class="home-icon-btn" onclick="openShareProfileCard()" aria-label="Share">
+                    <i class="fa-solid fa-share-nodes"></i>
+                </button>
+                <button type="button" class="home-icon-btn" onclick="openMyProfile('homeScreen')" aria-label="My Profile">
+                    <i class="fa-regular fa-pen-to-square"></i>
+                </button>
+            </div>
+        </header>
+
+        <div class="home-search-wrap" onclick="openNewChatSearch()">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="homeSearchInput" placeholder="Search chats, @username" readonly>
+        </div>
+
+        <div class="home-tabs" id="homeFilterTabs">
+            <button type="button" class="home-tab active" data-tab="all" data-i18n="tabAll" onclick="switchHomeFilter('all', this)">All</button>
+            <button type="button" class="home-tab" data-tab="unread" data-i18n="tabUnread" onclick="switchHomeFilter('unread', this)">Unread</button>
+            <button type="button" class="home-tab" data-tab="friends" data-i18n="tabFriends" onclick="switchHomeFilter('friends', this)">Friends</button>
+            <button type="button" class="home-tab" data-tab="groups" data-i18n="tabGroups" onclick="switchHomeFilter('groups', this)">Groups</button>
+        </div>
+
+        <div id="homeChatsContainer" class="home-chats-list"></div>
+    </section>
+
+    <!-- ================= [SCREEN 2] ZORENO SMART (AI CHAT) ================= -->
+    <section id="aiChatScreen" class="app-screen">
+        <header class="ai-header-pill">
+            <button type="button" class="ai-circle-btn" onclick="closeAiChatScreen()" aria-label="Back">
+                <i class="fa-solid fa-chevron-left"></i>
+            </button>
+
+            <div class="ai-brand-center">
+                <div class="ai-avatar-ring">
+                    <img id="aiHeaderLogoImg" src="logo.png" alt="">
+                </div>
+                <span class="ai-brand-title">Zoreno Smart</span>
+            </div>
+
+            <div class="ai-header-right">
+                <button type="button" class="ai-circle-btn" onclick="openAiHistoryDrawer()" title="Chats" aria-label="Chats">
+                    <i class="fa-regular fa-comment-dots"></i>
+                </button>
+                <div class="ai-menu-wrap">
+                    <button type="button" class="ai-circle-btn" onclick="toggleAiMenu(event)" title="Options" aria-label="Menu">
+                        <i class="fa-solid fa-ellipsis-vertical"></i>
+                    </button>
+                    <div id="aiDropdownMenu" class="ai-dropdown glass-menu">
+                        <button type="button" onclick="openAiHistoryDrawer()">
+                            <i class="fa-regular fa-comments" style="color:#7c3aed;"></i>
+                            <span data-i18n="savedChats">Chats</span>
+                        </button>
+                        <button type="button" onclick="createFreshAiSession()">
+                            <i class="fa-solid fa-plus" style="color:#2563eb;"></i>
+                            <span data-i18n="newChat">New Chat</span>
+                        </button>
+                        <div class="glass-menu-sep"></div>
+                        <button type="button" onclick="rateAiResponse('like')">
+                            <i class="fa-regular fa-thumbs-up" style="color:#10b981;"></i>
+                            <span data-i18n="goodResp">Good Response</span>
+                        </button>
+                        <button type="button" onclick="rateAiResponse('dislike')">
+                            <i class="fa-regular fa-thumbs-down" style="color:#f59e0b;"></i>
+                            <span data-i18n="badResp">Bad Response</span>
+                        </button>
+                        <button type="button" onclick="openAiFeedback()">
+                            <i class="fa-regular fa-message" style="color:#6366f1;"></i>
+                            <span data-i18n="feedback">Feedback</span>
+                        </button>
+                        <button type="button" onclick="openAiHelp()">
+                            <i class="fa-regular fa-circle-question" style="color:#0ea5e9;"></i>
+                            <span data-i18n="help">Help</span>
+                        </button>
+                        <div class="glass-menu-sep"></div>
+                        <button type="button" class="danger" onclick="askClearAiChat()">
+                            <i class="fa-regular fa-trash-can"></i>
+                            <span data-i18n="clearChat">Clear Chat</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <div id="aiMessagesBox" class="ai-messages-box"></div>
+
+        <div class="ai-bottom-dock">
+            <div id="aiImagePreviewRow" class="ai-img-preview-row"></div>
+
+            <div class="ai-input-pill">
+                <button type="button" class="ai-plus-btn" onclick="document.getElementById('aiPhotoInput').click()" aria-label="Attach Photo">
+                    <i class="fa-solid fa-plus"></i>
+                </button>
+
+                <textarea id="aiUserInput" rows="1" placeholder="Ask Zoreno..." oninput="autoResizeAiInput(this); updateAiSendBtnState();"></textarea>
+
+                <button type="button" id="aiMicBtn" class="ai-mic-btn" onclick="ZorenoVoice.toggle('aiUserInput')" aria-label="Voice Input">
+                    <i class="fa-solid fa-microphone"></i>
+                </button>
+
+                <button type="button" id="aiSendBtn" class="ai-send-btn idle" onclick="sendAiMessage()" aria-label="Send">
+                    <i class="fa-regular fa-paper-plane"></i>
+                </button>
+
+                <input type="file" id="aiPhotoInput" accept="image/*" multiple hidden onchange="handleAiImagePick(event)">
+            </div>
+
+            <div class="ai-disclaimer-row">
+                <i class="fa-solid fa-circle-info"></i>
+                <span data-i18n="aiDisclaimer">Zoreno AI can make mistakes. Verify important info.</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= [SCREEN 3] FRIEND / GROUP CHAT ================= -->
+    <section id="friendChatScreen" class="app-screen">
+        <header class="fc-header-pill">
+            <button type="button" class="ai-circle-btn" onclick="closeFriendChat()" aria-label="Back">
+                <i class="fa-solid fa-chevron-left"></i>
+            </button>
+
+            <div class="fc-user-meta" onclick="openFriendProfileFromChat()">
+                <div class="fc-av-ring">
+                    <img id="fcAvatarImg" src="logo.png" alt="">
+                    <span id="fcOnlineDot" class="fc-online-dot"></span>
+                </div>
+                <div class="fc-text-col">
+                    <h3 id="fcFriendName">Friend</h3>
+                    <p id="fcFriendStatus">Online</p>
+                </div>
+            </div>
+
+            <div class="fc-menu-wrap">
+                <button type="button" class="ai-circle-btn" onclick="toggleFcMenu(event)" aria-label="Menu">
+                    <i class="fa-solid fa-ellipsis-vertical"></i>
+                </button>
+                <div id="fcDropdownMenu" class="ai-dropdown glass-menu">
+                    <button type="button" onclick="blockCurrentFriend()">
+                        <i class="fa-solid fa-ban" style="color:#f59e0b;"></i>
+                        <span id="fcBlockBtnText" data-i18n="block">Block</span>
+                    </button>
+                    <button type="button" onclick="reportCurrentFriend()">
+                        <i class="fa-regular fa-flag" style="color:#ef4444;"></i>
+                        <span data-i18n="report">Report</span>
+                    </button>
+                    <div class="glass-menu-sep"></div>
+                    <button type="button" class="danger" onclick="clearCurrentFriendChat()">
+                        <i class="fa-regular fa-trash-can"></i>
+                        <span data-i18n="clearChat">Clear Chat</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <div id="fcMessagesBox" class="fc-messages-box"></div>
+
+        <div class="fc-bottom-dock">
+            <div id="fcImagePreviewRow" class="ai-img-preview-row"></div>
+
+            <div class="ai-input-pill fc-input-pill">
+                <button type="button" class="ai-plus-btn" onclick="document.getElementById('fcPhotoInput').click()" aria-label="Attach Photo">
+                    <i class="fa-solid fa-plus"></i>
+                </button>
+
+                <button type="button" class="fc-emoji-btn" onclick="insertFriendQuickEmoji()" aria-label="Emoji">
+                    <i class="fa-regular fa-face-smile"></i>
+                </button>
+
+                <textarea id="fcUserInput" rows="1" placeholder="Type message..." oninput="autoResizeFcInput(this)"></textarea>
+
+                <button type="button" id="fcMicBtn" class="ai-mic-btn" onclick="ZorenoVoice.toggle('fcUserInput')" aria-label="Voice Typing">
+                    <i class="fa-solid fa-microphone"></i>
+                </button>
+
+                <button type="button" id="fcSendBtn" class="ai-send-btn ready" onclick="sendFriendMessage()" aria-label="Send">
+                    <i class="fa-regular fa-paper-plane"></i>
+                </button>
+
+                <input type="file" id="fcPhotoInput" accept="image/*" hidden onchange="handleFcImagePick(event)">
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= [SCREEN 4A] FRIEND PROFILE ================= -->
+    <section id="profileScreen" class="app-screen">
+        <header class="prof-header">
+            <h1 class="prof-page-title">Profile</h1>
+            <div class="prof-header-btns">
+                <button type="button" class="ai-circle-btn" onclick="closeProfileScreen()" aria-label="Back">
+                    <i class="fa-solid fa-chevron-left"></i>
+                </button>
+                <div class="fc-menu-wrap">
+                    <button type="button" class="ai-circle-btn" onclick="toggleProfMenu(event)" aria-label="Options">
+                        <i class="fa-solid fa-ellipsis-vertical"></i>
+                    </button>
+                    <div id="profDropdownMenu" class="ai-dropdown glass-menu">
+                        <button type="button" onclick="shareActiveProfile()">
+                            <i class="fa-solid fa-share-nodes" style="color:#7c3aed;"></i>
+                            <span data-i18n="shareProfile">Share Profile</span>
+                        </button>
+                        <button type="button" class="danger" onclick="blockActiveProfile()">
+                            <i class="fa-solid fa-ban"></i>
+                            <span data-i18n="blockUser">Block User</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <div class="prof-body-fixed">
+            <div class="prof-hero">
+                <div class="prof-avatar-wrap">
+                    <img id="profAvatarImg" src="logo.png" alt="">
+                    <span class="prof-verified-badge"><i class="fa-solid fa-check"></i></span>
+                </div>
+                <h2 id="profDisplayName" class="prof-name">Achyut Tiwari</h2>
+                <p id="profHandle" class="prof-username">@achyuttiwa_9345</p>
+                <p id="profBioTop" class="prof-tagline">Learning. Creating. Improving. A better version, every day.</p>
+
+                <div class="prof-action-row">
+                    <button type="button" class="prof-primary-btn" onclick="messageFromProfile()">
+                        <i class="fa-solid fa-comment-dots"></i>
+                        <span data-i18n="messageBtn">Message</span>
+                    </button>
+                    <button type="button" class="prof-square-btn" onclick="showProfileQr()" aria-label="QR Code">
+                        <i class="fa-solid fa-qrcode"></i>
+                    </button>
+                    <button type="button" class="prof-square-btn" onclick="shareActiveProfile()" aria-label="Share">
+                        <i class="fa-solid fa-share"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="prof-info-card">
+                <div class="prof-card-head">
+                    <i class="fa-solid fa-user"></i>
+                    <span data-i18n="aboutLabel">About</span>
+                </div>
+                <p id="profAboutText" class="prof-card-body">Learning. Creating. Improving. A better version, every day.</p>
+                <div id="profTagsRow" class="prof-tags-row">
+                    <span class="prof-tag">Study</span>
+                    <span class="prof-tag">AI</span>
+                </div>
+            </div>
+
+            <div class="prof-info-card">
+                <div class="prof-card-head">
+                    <i class="fa-solid fa-graduation-cap"></i>
+                    <span data-i18n="eduLabel">Education &amp; Role</span>
+                </div>
+                <p id="profEduText" class="prof-card-body">Student • CBSE Board</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= [SCREEN 4B] MY PROFILE ================= -->
+    <section id="myProfileScreen" class="app-screen">
+        <header class="prof-header">
+            <h1 class="prof-page-title">My Profile</h1>
+            <div class="prof-header-btns">
+                <button type="button" class="ai-circle-btn" onclick="closeMyProfile()" aria-label="Back">
+                    <i class="fa-solid fa-chevron-left"></i>
+                </button>
+                <button type="button" class="prof-edit-pill-btn" onclick="openEditProfile()">
+                    <i class="fa-solid fa-pen"></i> <span>Edit Profile</span>
+                </button>
+            </div>
+        </header>
+
+        <div class="prof-body-fixed">
+            <div class="prof-hero">
+                <div class="prof-avatar-wrap">
+                    <img id="myProfAvatarImg" src="logo.png" alt="">
+                    <span class="prof-verified-badge"><i class="fa-solid fa-check"></i></span>
+                </div>
+                <h2 id="myProfName" class="prof-name">Achyut Tiwari</h2>
+                <p id="myProfHandle" class="prof-username">@achyuttiwa_9345</p>
+                <p id="myProfBio" class="prof-tagline">Learning. Creating. Improving. A better version, every day.</p>
+            </div>
+
+            <div class="myprof-card-row" onclick="openPremiumPlans()">
+                <div class="myprof-icon-sq"><i class="fa-solid fa-certificate"></i></div>
+                <div class="myprof-card-txt">
+                    <h4 id="myProfPlanTitle">Zoreno Free Plan</h4>
+                    <p id="myProfPlanDesc">Upgrade to unlock all Pro features</p>
+                </div>
+                <span id="myProfPlanBadge" class="myprof-plan-pill">Get Pro</span>
+            </div>
+
+            <div class="myprof-card-col">
+                <div class="myprof-card-row-plain">
+                    <div class="myprof-icon-sq"><i class="fa-regular fa-user"></i></div>
+                    <div class="myprof-card-txt">
+                        <h4>About You</h4>
+                        <p>Bio, interests &amp; hobbies</p>
+                    </div>
+                </div>
+                <div id="myProfTags" class="prof-tags-row" style="margin-top:8px; padding-left:48px;"></div>
+            </div>
+
+            <div class="myprof-card-row">
+                <div class="myprof-icon-sq"><i class="fa-solid fa-graduation-cap"></i></div>
+                <div class="myprof-card-txt">
+                    <h4>Education &amp; Role</h4>
+                    <p id="myProfEdu">Student • CBSE Board</p>
+                </div>
+            </div>
+
+            <div class="vis-toggle-wrap">
+                <button type="button" id="myVisPublic" class="vis-btn active" onclick="setProfileVisibility('public')">
+                    <i class="fa-solid fa-globe"></i> Public
+                </button>
+                <button type="button" id="myVisPrivate" class="vis-btn" onclick="setProfileVisibility('private')">
+                    <i class="fa-solid fa-lock"></i> Private
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= [SCREEN 4C] EDIT PROFILE ================= -->
+    <section id="editProfileScreen" class="app-screen">
+        <header class="prof-header">
+            <h1 class="prof-page-title">Edit Profile</h1>
+            <div class="prof-header-btns">
+                <button type="button" class="ai-circle-btn" onclick="closeEditProfile()" aria-label="Back">
+                    <i class="fa-solid fa-chevron-left"></i>
+                </button>
+                <button type="button" class="prof-edit-pill-btn" onclick="saveMyProfileChanges()">
+                    <i class="fa-solid fa-check"></i> <span>Save</span>
+                </button>
+            </div>
+        </header>
+
+        <div class="ep-scroll-body">
+            <div class="ep-card">
+                <div class="ep-photo-center">
+                    <div class="prof-avatar-wrap" onclick="document.getElementById('epPhotoInput').click()" style="cursor:pointer;">
+                        <img id="epAvatarPreview" src="logo.png" alt="">
+                        <span class="ep-cam-badge"><i class="fa-solid fa-camera"></i></span>
+                    </div>
+                    <button type="button" class="ep-change-photo-link" onclick="document.getElementById('epPhotoInput').click()">Change Profile Photo</button>
+                    <input type="file" id="epPhotoInput" accept="image/*" hidden onchange="handleEditProfilePhoto(event)">
+                </div>
+
+                <label class="ep-label">Full Name</label>
+                <input type="text" id="epNameInput" class="ep-input" placeholder="Your full name" maxlength="40">
+
+                <label class="ep-label">Username</label>
+                <input type="text" id="epUsernameInput" class="ep-input" placeholder="@username" maxlength="25">
+
+                <label class="ep-label">Bio (max 150)</label>
+                <textarea id="epBioInput" class="ep-textarea" rows="3" maxlength="150" placeholder="Write something about yourself..."></textarea>
+            </div>
+
+            <div class="ep-card">
+                <div class="prof-card-head" style="margin-bottom:10px;">
+                    <i class="fa-solid fa-star"></i>
+                    <span>Interests &amp; Hobbies</span>
+                </div>
+                <div id="epTagsContainer" class="ep-tags-wrap"></div>
+
+                <label class="ep-label" style="margin-top:12px;">Education / Role</label>
+                <input type="text" id="epEduInput" class="ep-input" placeholder="e.g. Student / Class 10 / Office" maxlength="60">
+            </div>
+
+            <div class="ep-card">
+                <div class="prof-card-head" style="margin-bottom:4px;">
+                    <i class="fa-solid fa-eye"></i>
+                    <span>Profile Visibility</span>
+                </div>
+                <p class="ep-sub-hint">Control who can see your profile details</p>
+                <div class="vis-toggle-wrap" style="margin-top:10px; width:100%;">
+                    <button type="button" id="epVisPublic" class="vis-btn active" onclick="setEditVisibility('public')">
+                        <i class="fa-solid fa-globe"></i> Public
+                    </button>
+                    <button type="button" id="epVisPrivate" class="vis-btn" onclick="setEditVisibility('private')">
+                        <i class="fa-solid fa-lock"></i> Private
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= [SCREEN 5] FOCUS MODE ================= -->
+    <section id="focusModeScreen" class="app-screen">
+        <header class="tab-top-header">
+            <h1 class="home-title">Focus</h1>
+            <div class="tab-header-pills">
+                <span class="streak-pill">🔥 5d Streak</span>
+                <button type="button" class="pro-pill-btn z-sub-badge" onclick="openPremiumPlans()">Get Pro</button>
+            </div>
+        </header>
+
+        <div class="tab-scroll-area">
+            <div class="focus-hero-card">
+                <div class="focus-hero-text">
+                    <h2 data-i18n="appBlockerTitle">App Blocker</h2>
+                    <p data-i18n="appBlockerDesc">Block distracting apps while studying</p>
+                </div>
+                <button type="button" id="focusStartBtn" class="focus-start-btn" onclick="toggleFocusBlockSession()">
+                    <i class="fa-solid fa-lock"></i> <span data-i18n="startBlock">Start Block</span>
+                </button>
+            </div>
+
+            <div class="focus-section-label" data-i18n="blockList">BLOCK LIST</div>
+            <div id="focusAppsList" class="focus-apps-list"></div>
+
+            <div class="focus-strict-card">
+                <div class="focus-strict-left">
+                    <div class="focus-strict-title">
+                        <span data-i18n="strictLock">Strict Lock Mode</span>
+                        <span class="pro-mini-tag">Pro</span>
+                    </div>
+                    <p data-i18n="strictLockDesc">Cannot pause or turn off until timer ends</p>
+                </div>
+                <label class="z-switch">
+                    <input type="checkbox" id="strictLockToggle" onchange="toggleStrictLock(this)">
+                    <span class="z-slider"></span>
+                </label>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= [SCREEN 6] TOOLS ================= -->
+    <section id="toolsScreen" class="app-screen">
+        <header class="tab-top-header">
+            <h1 class="home-title">Tools</h1>
+            <div class="tab-header-pills">
+                <button type="button" class="pro-pill-btn z-sub-badge" onclick="openPremiumPlans()">Get Pro</button>
+                <button type="button" class="home-icon-btn" onclick="toggleToolsSearch()" aria-label="Search Tools">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                </button>
+            </div>
+        </header>
+
+        <div id="toolsSearchWrap" class="home-search-wrap" style="display:none; margin-bottom:12px;">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="toolsSearchInput" placeholder="Search tools..." oninput="renderToolsGrid(this.value)" style="pointer-events:auto;">
+        </div>
+
+        <div id="toolsGridContainer" class="tools-grid"></div>
+    </section>
+
+    <!-- ================= [SCREEN 7] SETTINGS ================= -->
+    <section id="settingsScreen" class="app-screen">
+        <header class="tab-top-header">
+            <h1 class="home-title">Settings</h1>
+            <button type="button" class="pro-pill-btn z-sub-badge" onclick="openPremiumPlans()">Get Pro</button>
+        </header>
+
+        <div class="tab-scroll-area">
+            <div class="set-profile-card" onclick="openMyProfile('settingsScreen')">
+                <div class="set-prof-av">
+                    <img id="setAvatarImg" src="logo.png" alt="">
+                    <span class="set-verified-dot"><i class="fa-solid fa-check"></i></span>
+                </div>
+                <div class="set-prof-info">
+                    <h3 id="setUserName">Achyut Tiwari</h3>
+                    <p id="setUserHandle">@achyuttiwa_9345</p>
+                </div>
+                <i class="fa-solid fa-chevron-right set-arrow"></i>
+            </div>
+
+            <div class="set-group-card">
+                <div class="set-row" onclick="openPremiumPlans()">
+                    <div class="set-icon purple"><i class="fa-solid fa-gem"></i></div>
+                    <div class="set-row-text">
+                        <h4>Premium</h4>
+                        <p data-i18n="premDesc">Unlock Pro features &amp; unlimited tools</p>
+                    </div>
+                    <i class="fa-solid fa-chevron-right set-arrow"></i>
+                </div>
+
+                <div class="set-row" onclick="openPremiumPlans()">
+                    <div class="set-icon indigo"><i class="fa-solid fa-shield-halved"></i></div>
+                    <div class="set-row-text">
+                        <h4 data-i18n="proEnergyTitle">Usage Limit</h4>
+                        <p data-i18n="proEnergyDesc">Daily AI chats used</p>
+                    </div>
+                    <i class="fa-solid fa-chevron-right set-arrow"></i>
+                </div>
+
+                <div class="set-row" onclick="cycleAppTheme()">
+                    <div class="set-icon violet"><i class="fa-solid fa-palette"></i></div>
+                    <div class="set-row-text">
+                        <h4 data-i18n="themeTitle">Appearance &amp; Chat Theme</h4>
+                        <p id="setThemeLabel" data-i18n="themeDesc">Light, Dark &amp; Eye Care mode</p>
+                    </div>
+                    <i class="fa-solid fa-chevron-right set-arrow"></i>
+                </div>
+
+                <div class="set-row">
+                    <div class="set-icon purple"><i class="fa-solid fa-bell"></i></div>
+                    <div class="set-row-text">
+                        <h4 data-i18n="notifTitle">Notifications</h4>
+                        <p data-i18n="notifDesc">Push alerts &amp; reminder updates</p>
+                    </div>
+                    <label class="z-switch">
+                        <input type="checkbox" id="setNotifToggle" checked onchange="toggleAppNotif(this)">
+                        <span class="z-slider"></span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="set-group-card">
+                <div class="set-row" onclick="openLangCountryModal()">
+                    <div class="set-icon indigo"><i class="fa-solid fa-globe"></i></div>
+                    <div class="set-row-text">
+                        <h4 data-i18n="countryLangTitle">Country &amp; Language</h4>
+                    </div>
+                    <span id="setLangPill" class="set-pill-tag">India • EN</span>
+                    <i class="fa-solid fa-chevron-right set-arrow"></i>
+                </div>
+
+                <div class="set-row" onclick="askClearAiChat()">
+                    <div class="set-icon red"><i class="fa-solid fa-trash-can"></i></div>
+                    <div class="set-row-text">
+                        <h4 data-i18n="clearHistoryTitle">Clear AI Chat History</h4>
+                        <p data-i18n="clearHistoryDesc">Delete saved prompts &amp; conversations</p>
+                    </div>
+                    <i class="fa-solid fa-chevron-right set-arrow"></i>
+                </div>
+
+                <div class="set-row" onclick="confirmAppLogout()">
+                    <div class="set-icon red"><i class="fa-solid fa-right-from-bracket"></i></div>
+                    <div class="set-row-text">
+                        <h4 data-i18n="logoutTitle">Log Out &amp; Delete Account</h4>
+                        <p data-i18n="logoutDesc">Sign out or permanently delete account</p>
+                    </div>
+                    <i class="fa-solid fa-chevron-right set-arrow"></i>
+                </div>
+            </div>
+
+            <div class="set-footer">
+                <p>
+                    <a class="policy-link" onclick="openPolicyWebsite()">Privacy</a> &bull;
+                    <a class="policy-link" onclick="openPolicyWebsite()">Terms</a> &bull;
+                    <a class="policy-link" onclick="openPolicyWebsite()">Refund Policy</a>
+                </p>
+                <span>Zoreno v3.4.1</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= [SCREEN 8] PREMIUM PLANS ================= -->
+    <section id="plansScreen" class="app-screen">
+        <header class="plans-header">
+            <h1 class="home-title">Premium</h1>
+            <button type="button" class="ai-circle-btn" onclick="closePremiumPlans()" aria-label="Close">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </header>
+
+        <div class="plans-scroll-body">
+            <div class="plans-table-card">
+                <div class="pt-row pt-head">
+                    <span>Feature</span>
+                    <span>Free</span>
+                    <span class="pt-pro-col">Pro</span>
+                </div>
+                <div class="pt-row">
+                    <span>Zoreno AI Chat</span>
+                    <span class="pt-muted">8/day</span>
+                    <span class="pt-pro-val">Unlimited<br><small>(Fair Use)</small></span>
+                </div>
+                <div class="pt-row">
+                    <span>YT Study Player</span>
+                    <span class="pt-muted">2h/day</span>
+                    <span class="pt-pro-val">Unlimited<br>Distraction-Free</span>
+                </div>
+                <div class="pt-row">
+                    <span>App &amp; Web Blocker</span>
+                    <span class="pt-muted">Basic Apps</span>
+                    <span class="pt-pro-val">Unlimited +<br>Websites &amp; Strict</span>
+                </div>
+                <div class="pt-row">
+                    <span>Office &amp; Study Tools</span>
+                    <span class="pt-muted">5/day</span>
+                    <span class="pt-pro-val">All 12 Tools<br>Unlimited</span>
+                </div>
+                <div class="pt-row">
+                    <span>HD Doc Scanner (OCR)</span>
+                    <span class="pt-muted">Watermark</span>
+                    <span class="pt-pro-val">No Watermark<br>+ Unlimited</span>
+                </div>
+                <div class="pt-row">
+                    <span>Chat &amp; Emojis</span>
+                    <span class="pt-muted">Standard</span>
+                    <span class="pt-pro-val">3D Neon Emojis</span>
+                </div>
+                <div class="pt-row">
+                    <span>Ads Experience</span>
+                    <span class="pt-muted">With Ads</span>
+                    <span class="pt-pro-val">100% Ad-Free</span>
+                </div>
+            </div>
+
+            <div class="plans-cards-grid">
+                <div class="plan-card" data-plan="weekly" onclick="selectPlanCard('weekly', this)">
+                    <span class="plan-name">Weekly</span>
+                    <div id="price_weekly" class="plan-price">₹99</div>
+                    <span class="plan-per">/wk</span>
+                </div>
+
+                <div class="plan-card" data-plan="monthly" onclick="selectPlanCard('monthly', this)">
+                    <span class="plan-top-badge popular">POPULAR</span>
+                    <span class="plan-name">Monthly</span>
+                    <div id="price_monthly" class="plan-price">₹249</div>
+                    <span class="plan-per">/mo</span>
+                </div>
+
+                <div class="plan-card selected" data-plan="yearly" onclick="selectPlanCard('yearly', this)">
+                    <span class="plan-top-badge save">SAVE 33%</span>
+                    <span class="plan-name">Yearly</span>
+                    <div id="price_yearly" class="plan-price">₹1,999</div>
+                    <span class="plan-per">/yr</span>
+                    <span class="plan-best-tag">Best Value</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="plans-bottom-dock">
+            <button type="button" id="planContinueBtn" class="plan-cta-btn" onclick="proceedWithSelectedPlan()">
+                Continue with Pro - ₹1,999/yr
+            </button>
+            <div class="plans-footer">
+                <p>Google Play Billing &bull; Cancel anytime</p>
+                <span>
+                    <a class="policy-link" onclick="openPolicyWebsite()">Terms of Service</a> &bull;
+                    <a class="policy-link" onclick="openPolicyWebsite()">Privacy Policy</a> &bull;
+                    <a class="policy-link" onclick="restorePlayPurchases()">Restore</a>
+                </span>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= [SCREEN 9] AUTH / LOGIN ================= -->
+    <section id="authScreen" class="app-screen"></section>
+
+    <!-- FLOATING 5-SLOT BOTTOM NAVIGATION BAR -->
+    <nav id="bottomNav" class="bottom-nav" style="display:none;">
+        <button type="button" class="nav-btn active" data-screen="homeScreen" onclick="switchMainTab('homeScreen', this)">
+            <i class="fa-solid fa-comment-dots"></i>
+            <span>Chats</span>
+        </button>
+
+        <button type="button" class="nav-btn" data-screen="focusModeScreen" onclick="switchMainTab('focusModeScreen', this)">
+            <i class="fa-solid fa-expand"></i>
+            <span>Focus</span>
+        </button>
+
+        <button type="button" class="nav-ai-orb" onclick="openZorenoAI()" aria-label="Zoreno AI">
+            <img id="navAiLogoImg" src="logo.png" alt="">
+        </button>
+
+        <button type="button" class="nav-btn" data-screen="toolsScreen" onclick="switchMainTab('toolsScreen', this)">
+            <i class="fa-solid fa-layer-group"></i>
+            <span>Tools</span>
+        </button>
+
+        <button type="button" class="nav-btn" data-screen="settingsScreen" onclick="switchMainTab('settingsScreen', this)">
+            <i class="fa-solid fa-gear"></i>
+            <span>Settings</span>
+        </button>
+    </nav>
+
+    <!-- Clean Modular JS -->
+    <script src="config.js"></script>
+    <script src="auth.js"></script>
+    <script src="home.js"></script>
+    <script src="ai.js"></script>
+    <script src="chat.js"></script>
+    <script src="focus.js"></script>
+    <script src="tools.js"></script>
+    <script src="profile.js"></script>
+    <script src="plans.js"></script>
+    <script src="settings.js"></script>
+</body>
+</html>
