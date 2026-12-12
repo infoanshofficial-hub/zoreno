@@ -32,17 +32,21 @@ jobs:
           ADMOB_REWARDED_ID="ca-app-pub-5825754850490611/4904670790"
           GOOGLE_WEB_CLIENT_ID="315803761947-tmmgpr31drlu961n4pmo3h24c27alotv.apps.googleusercontent.com"
 
-          # 1. Backup all modular web files from repo root
-          mkdir -p /tmp/zoreno_web_backup
-          cp -f *.html *.css *.js manifest.json /tmp/zoreno_web_backup/ 2>/dev/null || true
+          rm -rf app build .gradle gradle libs.versions.toml /tmp/zoreno_web_zip
 
-          rm -rf app build .gradle gradle libs.versions.toml
+          # 1. Unzip Android native base (gg.zip) first
           for z in *.zip; do
-            [ -f "$z" ] && unzip -o "$z" || true
+            if [ -f "$z" ] && [ "$z" != "web.zip" ]; then
+              unzip -o "$z" || true
+            fi
           done
 
-          # Restore latest modular web files
-          cp -f /tmp/zoreno_web_backup/* . 2>/dev/null || true
+          # 2. Extract latest web files from web.zip (ignores old 22 root files!)
+          mkdir -p /tmp/zoreno_web_zip
+          if [ -f "web.zip" ]; then
+            unzip -o web.zip -d /tmp/zoreno_web_zip || true
+          fi
+
           rm -f *firebase-adminsdk*.json index_912f1626.html app_2ae41a74.js style_bd461784.css
 
           if [ ! -f "google-services.json" ]; then
@@ -63,8 +67,12 @@ jobs:
           cp *.java "app/src/main/java/$PKG_DIR/" 2>/dev/null || true
           [ -f "google-services.json" ] && cp -f google-services.json app/google-services.json || true
 
-          # Copy ALL modular web assets
+          # Copy media & fallback web files from root, then OVERWRITE with latest web.zip
           cp *.html *.css *.js manifest.json *.png *.mp3 app/src/main/assets/ 2>/dev/null || true
+          if [ -f "web.zip" ]; then
+            find /tmp/zoreno_web_zip -type f \( -name "*.html" -o -name "*.css" -o -name "*.js" -o -name "manifest.json" \) -exec cp -f {} app/src/main/assets/ \;
+          fi
+
           if [ -d "sounds" ]; then
             cp -r sounds app/src/main/assets/ || true
           else
@@ -177,18 +185,137 @@ jobs:
             cp -f "$ICON_SRC" app/src/main/assets/splash.png
           fi
 
-          # 2. Native App & Website Blocker Service (AccessibilityService)
+          # 3. Native Block Screen Activity
+          cat << 'EOF' > "app/src/main/java/$PKG_DIR/BlockOverlayActivity.java"
+          package __PKG_NAME__;
+          import android.content.Intent;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.os.Bundle;
+          import android.view.Gravity;
+          import android.widget.Button;
+          import android.widget.ImageView;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+          import androidx.appcompat.app.AppCompatActivity;
+
+          public class BlockOverlayActivity extends AppCompatActivity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  String blockedName = getIntent().getStringExtra("blockedAppName");
+                  if (blockedName == null || blockedName.isEmpty()) blockedName = "This App";
+
+                  float d = getResources().getDisplayMetrics().density;
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setGravity(Gravity.CENTER);
+                  root.setPadding(Math.round(28 * d), Math.round(40 * d), Math.round(28 * d), Math.round(40 * d));
+                  root.setBackground(new GradientDrawable(
+                      GradientDrawable.Orientation.TOP_BOTTOM,
+                      new int[]{ Color.parseColor("#0F0A1E"), Color.parseColor("#1E123B") }
+                  ));
+
+                  ImageView logo = new ImageView(this);
+                  logo.setImageResource(R.drawable.logo);
+                  LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(Math.round(84 * d), Math.round(84 * d));
+                  logoLp.bottomMargin = Math.round(22 * d);
+                  logo.setLayoutParams(logoLp);
+                  root.addView(logo);
+
+                  TextView badge = new TextView(this);
+                  badge.setText("ZORENO FOCUS MODE ACTIVE");
+                  badge.setTextSize(12f);
+                  badge.setTypeface(Typeface.DEFAULT_BOLD);
+                  badge.setTextColor(Color.parseColor("#C084FC"));
+                  badge.setGravity(Gravity.CENTER);
+                  root.addView(badge);
+
+                  TextView title = new TextView(this);
+                  title.setText(blockedName + " is Blocked");
+                  title.setTextSize(24f);
+                  title.setTypeface(Typeface.DEFAULT_BOLD);
+                  title.setTextColor(Color.WHITE);
+                  title.setGravity(Gravity.CENTER);
+                  LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  tLp.topMargin = Math.round(10 * d);
+                  title.setLayoutParams(tLp);
+                  root.addView(title);
+
+                  TextView sub = new TextView(this);
+                  sub.setText("Stay in focus! Distracting apps are paused until your session ends.");
+                  sub.setTextSize(14f);
+                  sub.setTextColor(Color.parseColor("#CBD5E1"));
+                  sub.setGravity(Gravity.CENTER);
+                  LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  sLp.topMargin = Math.round(10 * d);
+                  sLp.bottomMargin = Math.round(32 * d);
+                  sub.setLayoutParams(sLp);
+                  root.addView(sub);
+
+                  Button stayBtn = new Button(this);
+                  stayBtn.setText("Stay in Focus");
+                  stayBtn.setAllCaps(false);
+                  stayBtn.setTextSize(15f);
+                  stayBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                  stayBtn.setTextColor(Color.WHITE);
+                  GradientDrawable b1 = new GradientDrawable();
+                  b1.setColor(Color.parseColor("#7C3AED"));
+                  b1.setCornerRadius(99 * d);
+                  stayBtn.setBackground(b1);
+                  LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.MATCH_PARENT, Math.round(50 * d));
+                  b1Lp.bottomMargin = Math.round(12 * d);
+                  stayBtn.setLayoutParams(b1Lp);
+                  stayBtn.setOnClickListener(v -> {
+                      Intent home = new Intent(Intent.ACTION_MAIN);
+                      home.addCategory(Intent.CATEGORY_HOME);
+                      home.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      startActivity(home);
+                      finish();
+                  });
+                  root.addView(stayBtn);
+
+                  Button manageBtn = new Button(this);
+                  manageBtn.setText("Manage / Stop Focus");
+                  manageBtn.setAllCaps(false);
+                  manageBtn.setTextSize(14f);
+                  manageBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                  manageBtn.setTextColor(Color.parseColor("#E2E8F0"));
+                  GradientDrawable b2 = new GradientDrawable();
+                  b2.setColor(Color.parseColor("#2A1D4D"));
+                  b2.setStroke(Math.round(1.2f * d), Color.parseColor("#6D28D9"));
+                  b2.setCornerRadius(99 * d);
+                  manageBtn.setBackground(b2);
+                  manageBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.MATCH_PARENT, Math.round(48 * d)));
+                  manageBtn.setOnClickListener(v -> {
+                      Intent i = new Intent(BlockOverlayActivity.this, MainActivity.class);
+                      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                      startActivity(i);
+                      finish();
+                  });
+                  root.addView(manageBtn);
+
+                  setContentView(root);
+              }
+          }
+          EOF
+          sed -i "s/__PKG_NAME__/$PKG_NAME/g" "app/src/main/java/$PKG_DIR/BlockOverlayActivity.java"
+
+          # 4. Native App & Website Blocker Service
           cat << 'EOF' > "app/src/main/java/$PKG_DIR/ZorenoBlockerService.java"
           package __PKG_NAME__;
           import android.accessibilityservice.AccessibilityService;
           import android.content.Context;
           import android.content.Intent;
           import android.content.SharedPreferences;
-          import android.os.Handler;
-          import android.os.Looper;
+          import android.content.pm.PackageManager;
           import android.view.accessibility.AccessibilityEvent;
           import android.view.accessibility.AccessibilityNodeInfo;
-          import android.widget.Toast;
           import com.google.gson.JsonArray;
           import com.google.gson.JsonElement;
           import com.google.gson.JsonParser;
@@ -202,25 +329,36 @@ jobs:
               public void onAccessibilityEvent(AccessibilityEvent event) {
                   if (event == null || event.getPackageName() == null) return;
                   SharedPreferences sp = getSharedPreferences("ZorenoBlockerPrefs", Context.MODE_PRIVATE);
-                  boolean active = sp.getBoolean("isActive", false);
-                  if (!active) return;
+                  if (!sp.getBoolean("isActive", false)) return;
+
+                  long endTimeMs = sp.getLong("endTimeMs", 0L);
+                  if (endTimeMs > 0L && System.currentTimeMillis() > endTimeMs) {
+                      sp.edit().putBoolean("isActive", false).putLong("endTimeMs", 0L).apply();
+                      return;
+                  }
 
                   String pkg = event.getPackageName().toString();
                   if (pkg.equals(getPackageName()) || pkg.equals("com.android.systemui") || pkg.contains("launcher")) return;
 
                   Set<String> blockedApps = parseJsonSet(sp.getString("blockedApps", "[]"));
                   if (blockedApps.contains(pkg)) {
-                      triggerBlockAction("App blocked by Zoreno Focus");
+                      triggerBlockScreen(getAppLabel(pkg));
                       return;
                   }
 
-                  boolean webActive = sp.getBoolean("webActive", false);
-                  if (webActive && (pkg.contains("chrome") || pkg.contains("browser") || pkg.contains("firefox") || pkg.contains("opera") || pkg.contains("brave"))) {
+                  if (sp.getBoolean("webActive", false) && (pkg.contains("chrome") || pkg.contains("browser") || pkg.contains("firefox") || pkg.contains("opera") || pkg.contains("brave"))) {
                       Set<String> blockedWebs = parseJsonSet(sp.getString("blockedWebs", "[]"));
                       if (!blockedWebs.isEmpty() && isBlockedUrlVisible(getRootInActiveWindow(), blockedWebs)) {
-                          triggerBlockAction("Website blocked by Zoreno Focus");
+                          triggerBlockScreen("This Website");
                       }
                   }
+              }
+
+              private String getAppLabel(String pkg) {
+                  try {
+                      PackageManager pm = getPackageManager();
+                      return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+                  } catch (Exception e) { return "App"; }
               }
 
               private boolean isBlockedUrlVisible(AccessibilityNodeInfo root, Set<String> domains) {
@@ -228,9 +366,7 @@ jobs:
                   try {
                       if (root.getText() != null) {
                           String t = root.getText().toString().toLowerCase();
-                          for (String d : domains) {
-                              if (!d.isEmpty() && t.contains(d.toLowerCase())) return true;
-                          }
+                          for (String d : domains) if (!d.isEmpty() && t.contains(d.toLowerCase())) return true;
                       }
                       int count = Math.min(root.getChildCount(), 24);
                       for (int i = 0; i < count; i++) {
@@ -245,28 +381,23 @@ jobs:
                   return false;
               }
 
-              private void triggerBlockAction(final String msg) {
+              private void triggerBlockScreen(String appName) {
                   long now = System.currentTimeMillis();
-                  if (now - lastBlockMs < 1600L) return;
+                  if (now - lastBlockMs < 1400L) return;
                   lastBlockMs = now;
-                  performGlobalAction(GLOBAL_ACTION_HOME);
                   try {
-                      Intent i = new Intent(this, MainActivity.class);
-                      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                      Intent i = new Intent(this, BlockOverlayActivity.class);
+                      i.putExtra("blockedAppName", appName);
+                      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                       startActivity(i);
                   } catch (Exception ignored) {}
-                  new Handler(Looper.getMainLooper()).post(() ->
-                      Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_SHORT).show()
-                  );
               }
 
               private Set<String> parseJsonSet(String raw) {
                   Set<String> out = new HashSet<>();
                   try {
                       JsonArray arr = JsonParser.parseString(raw).getAsJsonArray();
-                      for (JsonElement el : arr) {
-                          if (el != null && !el.isJsonNull()) out.add(el.getAsString());
-                      }
+                      for (JsonElement el : arr) if (el != null && !el.isJsonNull()) out.add(el.getAsString());
                   } catch (Exception ignored) {}
                   return out;
               }
@@ -276,7 +407,7 @@ jobs:
           EOF
           sed -i "s/__PKG_NAME__/$PKG_NAME/g" "app/src/main/java/$PKG_DIR/ZorenoBlockerService.java"
 
-          # 3. Background Notification Worker
+          # 5. Background Notification Worker
           cat << 'EOF' > "app/src/main/java/$PKG_DIR/ZorenoNotifWorker.java"
           package __PKG_NAME__;
           import android.app.NotificationChannel;
@@ -411,7 +542,7 @@ jobs:
           EOF
           sed -i "s/__PKG_NAME__/$PKG_NAME/g" "app/src/main/java/$PKG_DIR/ZorenoNotifWorker.java"
 
-          # 4. FCM Push Notification Service
+          # 6. FCM Push Notification Service
           cat << 'EOF' > "app/src/main/java/$PKG_DIR/ZorenoFirebaseMessagingService.java"
           package __PKG_NAME__;
           import android.content.Context;
@@ -448,7 +579,7 @@ jobs:
           EOF
           sed -i "s/__PKG_NAME__/$PKG_NAME/g" "app/src/main/java/$PKG_DIR/ZorenoFirebaseMessagingService.java"
 
-          # 5. Patch MainActivity.java & AndroidManifest.xml
+          # 7. Patch MainActivity.java & AndroidManifest.xml
           export ADMOB_APP_ID ADMOB_NATIVE_ID ADMOB_REWARDED_ID GOOGLE_WEB_CLIENT_ID
           python3 - << 'PYEOF'
           import glob, os, re
@@ -462,7 +593,6 @@ jobs:
               with open(java_file, "r", encoding="utf-8", errors="ignore") as f:
                   code = f.read()
 
-              # Billing v8 + Clean Asset URL (Fixes YouTube Error 153 via HTTPS origin)
               code = code.replace("index_912f1626.html", "index.html")
               code = code.replace("file:///android_asset/index.html", "https://appassets.androidplatform.net/assets/index.html")
               code = re.sub(r'\.enablePendingPurchases\s*\(\s*\)', '.enablePendingPurchases(com.android.billingclient.api.PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())', code)
@@ -470,7 +600,6 @@ jobs:
               code = re.sub(r'\bproductDetailsList\.get\s*\(\s*0\s*\)', 'productDetailsList.getProductDetailsList().get(0)', code)
               code = re.sub(r'SplashScreen\.installSplashScreen\s*\(\s*this\s*\)\s*;', '', code)
 
-              # Inject WebViewAssetLoader inside WebViewClient so https://appassets.androidplatform.net serves assets/
               code = re.sub(
                   r'(new\s+(?:android\.webkit\.)?WebViewClient\s*\(\s*\)\s*\{)',
                   r'\1\n        @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView view, android.webkit.WebResourceRequest request) { if (zorenoAssetLoader != null) { android.webkit.WebResourceResponse r = zorenoAssetLoader.shouldInterceptRequest(request.getUrl()); if (r != null) return r; } return super.shouldInterceptRequest(view, request); }',
@@ -495,7 +624,6 @@ jobs:
                   private com.google.android.gms.ads.nativead.NativeAd zorenoNativeAd;
                   private static final int ZORENO_VERSION_CODE = 17;
 
-                  // 1. Smart Mandatory vs Optional Play Store In-App Update
                   private void checkSmartPlayStoreUpdate() {
                       new Thread(() -> {
                           boolean remoteMandatory = false;
@@ -569,7 +697,6 @@ jobs:
                       } catch (Exception ignored) {}
                   }
 
-                  // 2. Google Play In-App Review
                   private void maybePromptInAppReview(boolean forceNow) {
                       runOnUiThread(() -> {
                           try {
@@ -589,7 +716,6 @@ jobs:
                       });
                   }
 
-                  // 3. AdMob Rewarded & Native Ad Loader (With Real Advertiser Logo!)
                   private void loadZorenoRewardedAd() {
                       runOnUiThread(() -> {
                           if (zorenoRewardLoading || zorenoRewardedAd != null) return;
@@ -634,7 +760,6 @@ jobs:
                       });
                   }
 
-                  // 4. Accessibility Permission Check for Focus App Blocker
                   private boolean isBlockerServiceEnabled() {
                       try {
                           String enabled = android.provider.Settings.Secure.getString(getContentResolver(), android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
@@ -662,14 +787,12 @@ jobs:
                       androidx.core.app.ActivityCompat.requestPermissions(this, new String[]{"android.permission.POST_NOTIFICATIONS"}, 101);
                   }
 
-                  // Track launch count & trigger periodic In-App Review
                   try {
                       android.content.SharedPreferences lsp = getSharedPreferences("ZorenoQuotaPrefs", MODE_PRIVATE);
                       lsp.edit().putInt("zorenoLaunchCount", lsp.getInt("zorenoLaunchCount", 0) + 1).apply();
                       new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> maybePromptInAppReview(false), 18000);
                   } catch (Exception ignored) {}
 
-                  // FCM Topics & Background Worker
                   try {
                       com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("zoreno_all");
                       com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("zoreno_promo");
@@ -687,7 +810,6 @@ jobs:
                       if (status == android.speech.tts.TextToSpeech.SUCCESS) { zorenoTtsReady = true; zorenoTts.setLanguage(new java.util.Locale("en", "IN")); }
                   });
 
-                  // Native Google Sign-In Result Handler
                   zorenoGoogleSignInLauncher = registerForActivityResult(
                       new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
                       result -> {
@@ -738,6 +860,7 @@ jobs:
                   code = re.sub(r'(super\.onCreate\s*\([^)]*\)\s*;)', lambda m: m.group(1) + "\n" + oncreate_patch, code, count=1)
 
               js_bridge = r"""
+                  webView.setBackgroundColor(android.graphics.Color.WHITE);
                   webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
                   webView.getSettings().setTextZoom(100);
                   webView.getSettings().setGeolocationEnabled(true);
@@ -785,6 +908,20 @@ jobs:
                       }
                   });
 
+                  // Native Notification & Active UID Bridge (Fixes Background Notifications)
+                  webView.addJavascriptInterface(new Object() {
+                      @android.webkit.JavascriptInterface
+                      public void setActiveUid(String uid) {
+                          if (uid != null && !uid.isEmpty()) {
+                              getSharedPreferences("ZorenoQuotaPrefs", MODE_PRIVATE).edit().putString("zorenoActiveUid", uid).apply();
+                          }
+                      }
+                      @android.webkit.JavascriptInterface
+                      public void showLocalNotif(String title, String body) {
+                          ZorenoNotifWorker.showNotif(getApplicationContext(), title, body);
+                      }
+                  }, "AndroidNotif");
+
                   // Native Google Auth Bridge
                   webView.addJavascriptInterface(new Object() {
                       @android.webkit.JavascriptInterface
@@ -807,7 +944,7 @@ jobs:
                       }
                   }, "AndroidAuth");
 
-                  // Native Focus App & Website Blocker Bridge
+                  // Native Focus App & Website Blocker Bridge (Real App Logos + Timer)
                   webView.addJavascriptInterface(new Object() {
                       @android.webkit.JavascriptInterface
                       public String getInstalledApps() {
@@ -825,16 +962,26 @@ jobs:
                                   com.google.gson.JsonObject o = new com.google.gson.JsonObject();
                                   o.addProperty("pkg", pkg);
                                   o.addProperty("name", ri.loadLabel(pm).toString());
+                                  try {
+                                      android.graphics.drawable.Drawable dr = ri.loadIcon(pm);
+                                      android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888);
+                                      android.graphics.Canvas cv = new android.graphics.Canvas(bmp);
+                                      dr.setBounds(0, 0, 64, 64); dr.draw(cv);
+                                      java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                                      bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 80, baos);
+                                      o.addProperty("icon", "data:image/png;base64," + android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP));
+                                  } catch (Exception ignored) {}
                                   arr.add(o);
                               }
                           } catch (Exception ignored) {}
                           return arr.toString();
                       }
                       @android.webkit.JavascriptInterface
-                      public void setBlockedApps(String appsJson, boolean active) {
+                      public void setBlockedApps(String appsJson, boolean active, long endTimeMs) {
                           getSharedPreferences("ZorenoBlockerPrefs", MODE_PRIVATE).edit()
                               .putString("blockedApps", appsJson != null ? appsJson : "[]")
-                              .putBoolean("isActive", active).apply();
+                              .putBoolean("isActive", active)
+                              .putLong("endTimeMs", endTimeMs).apply();
                           if (active && !isBlockerServiceEnabled()) {
                               runOnUiThread(() -> {
                                   android.widget.Toast.makeText(MainActivity.this, "Enable 'Zoreno' in Accessibility to block apps", android.widget.Toast.LENGTH_LONG).show();
@@ -946,7 +1093,6 @@ jobs:
                   if p not in mf:
                       mf = mf.replace("<application", f'    <uses-permission android:name="{p}" />\n    <application', 1)
 
-              # Allow detecting installed launchable apps on Android 11+
               if "<queries>" not in mf:
                   mf = mf.replace("<application", '    <queries><intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent></queries>\n    <application', 1)
 
@@ -954,6 +1100,8 @@ jobs:
                   mf = mf.replace("<activity ", '<activity android:windowSoftInputMode="adjustResize" ', 1)
               if "com.google.android.gms.ads.APPLICATION_ID" not in mf:
                   mf = mf.replace("</application>", f'    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{app_id}" />\n    </application>', 1)
+              if "BlockOverlayActivity" not in mf:
+                  mf = mf.replace("</application>", '    <activity android:name=".BlockOverlayActivity" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleTop" android:theme="@style/Theme.Zoreno" />\n    </application>', 1)
               if "ZorenoBlockerService" not in mf:
                   mf = mf.replace("</application>", '    <service android:name=".ZorenoBlockerService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true"><intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter><meta-data android:name="android.accessibilityservice" android:resource="@xml/zoreno_blocker_config" /></service>\n    </application>', 1)
               if "ZorenoFirebaseMessagingService" not in mf:
