@@ -2,7 +2,7 @@
 // [BOARD 1] QUOTA ENGINE (5 EXPORTS/DAY PER TOOL + 2H/DAY YT)
 // Line 4 par apni YouTube Data API v3 key paste karo.
 // =========================================================
-const YOUTUBE_API_KEY = "AIzaSyDmBB_qSIF2awGQ0-w9PtoLS0wcsnNkLfc";
+const YOUTUBE_API_KEY = "YOUR_YOUTUBE_API_KEY";
 const FREE_TOOL_DAILY_EXPORTS = 5;
 const FREE_YT_DAILY_SECONDS = 7200; // 2 hours/day
 
