@@ -1,4 +1,4 @@
-name: Build Zoreno Android AAB & APK (v3.4.1 - Code 17)
+name: Build Zoreno Android AAB & APK (v4.4.1 - Code 18)
 
 on:
   push:
@@ -25,29 +25,28 @@ jobs:
           gradle-version: '8.9'
           cache-disabled: true
 
-      - name: Build Zoreno Production v3.4.1 (Code 17)
+      - name: Build Zoreno Production v4.4.1 (Code 18)
         run: |
           ADMOB_APP_ID="ca-app-pub-5825754850490611~6362976717"
           ADMOB_NATIVE_ID="ca-app-pub-5825754850490611/9153217586"
           ADMOB_REWARDED_ID="ca-app-pub-5825754850490611/4904670790"
-          GOOGLE_WEB_CLIENT_ID="315803761947-tmmgpr31drlu961n4pmo3h24c27alotv.apps.googleusercontent.com"
 
           rm -rf app build .gradle gradle libs.versions.toml /tmp/zoreno_web_zip
 
-          # 1. Unzip Android native base (gg.zip) first
+          # 1. Unzip Android native base (gg.zip)
           for z in *.zip; do
             if [ -f "$z" ] && [ "$z" != "web.zip" ]; then
               unzip -o "$z" || true
             fi
           done
 
-          # 2. Extract latest web files from web.zip (ignores old 22 root files!)
+          # 2. Extract latest web files from web.zip
           mkdir -p /tmp/zoreno_web_zip
           if [ -f "web.zip" ]; then
             unzip -o web.zip -d /tmp/zoreno_web_zip || true
           fi
 
-          rm -f *firebase-adminsdk*.json index_912f1626.html app_2ae41a74.js style_bd461784.css
+          rm -f *firebase-adminsdk*.json index_912f1626.html app_2ae41a74.js style_bd461784.css "logo (1).png"
 
           if [ ! -f "google-services.json" ]; then
             GS_FOUND=$(ls google-services*.json 2>/dev/null | head -n 1 || true)
@@ -62,22 +61,22 @@ jobs:
           PKG_DIR=$(echo "$PKG_NAME" | tr '.' '/')
           if [[ "$PKG_NAME" == com.example* ]]; then APP_ID="com.zoreno.app"; else APP_ID="$PKG_NAME"; fi
 
-          mkdir -p "app/src/main/java/$PKG_DIR" app/src/main/assets app/src/main/res/layout app/src/main/res/values app/src/main/res/values-night app/src/main/res/values-v31 app/src/main/res/xml app/src/main/res/drawable app/src/main/res/mipmap-anydpi-v26 app/src/main/res/mipmap-mdpi app/src/main/res/mipmap-hdpi app/src/main/res/mipmap-xhdpi app/src/main/res/mipmap-xxhdpi app/src/main/res/mipmap-xxxhdpi
+          mkdir -p "app/src/main/java/$PKG_DIR" app/src/main/assets/sounds app/src/main/res/layout app/src/main/res/values app/src/main/res/values-night app/src/main/res/values-v31 app/src/main/res/xml app/src/main/res/drawable app/src/main/res/mipmap-anydpi-v26 app/src/main/res/mipmap-mdpi app/src/main/res/mipmap-hdpi app/src/main/res/mipmap-xhdpi app/src/main/res/mipmap-xxhdpi app/src/main/res/mipmap-xxxhdpi
 
           cp *.java "app/src/main/java/$PKG_DIR/" 2>/dev/null || true
           [ -f "google-services.json" ] && cp -f google-services.json app/google-services.json || true
 
-          # Copy media & fallback web files from root, then OVERWRITE with latest web.zip
-          cp *.html *.css *.js manifest.json *.png *.mp3 app/src/main/assets/ 2>/dev/null || true
+          # Copy web files (NO duplicate MP3s in root assets -> saves ~11 MB!)
+          cp *.html *.css *.js manifest.json *.png app/src/main/assets/ 2>/dev/null || true
           if [ -f "web.zip" ]; then
             find /tmp/zoreno_web_zip -type f \( -name "*.html" -o -name "*.css" -o -name "*.js" -o -name "manifest.json" \) -exec cp -f {} app/src/main/assets/ \;
           fi
 
+          # Copy MP3s ONCE into assets/sounds/
           if [ -d "sounds" ]; then
-            cp -r sounds app/src/main/assets/ || true
+            cp -f sounds/*.mp3 app/src/main/assets/sounds/ 2>/dev/null || true
           else
-            mkdir -p app/src/main/assets/sounds
-            cp *.mp3 app/src/main/assets/sounds/ 2>/dev/null || true
+            cp -f *.mp3 app/src/main/assets/sounds/ 2>/dev/null || true
           fi
 
           cp activity_*.xml app/src/main/res/layout/ 2>/dev/null || true
@@ -141,7 +140,6 @@ jobs:
             cp -f "$ICON_SRC" app/src/main/res/drawable/logo.png
             cp -f "$ICON_SRC" app/src/main/res/drawable/ic_launcher_foreground.png
             cp -f "$ICON_SRC" app/src/main/assets/logo.png
-            [ ! -f "app/src/main/assets/default_avatar.png" ] && cp -f "$ICON_SRC" app/src/main/assets/default_avatar.png || true
           fi
 
           cat << 'EOF' > app/src/main/res/drawable/ic_launcher_foreground_inset.xml
@@ -161,13 +159,6 @@ jobs:
           EOF
           cp -f app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
 
-          cat << 'EOF' > app/src/main/res/drawable/ic_empty_splash.xml
-          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <size android:width="1dp" android:height="1dp"/>
-              <solid android:color="#00000000"/>
-          </shape>
-          EOF
-
           cat << 'EOF' > app/src/main/res/drawable/ic_stat_zoreno.xml
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="24dp" android:height="24dp"
@@ -177,6 +168,7 @@ jobs:
           </vector>
           EOF
 
+          # Native Splash Screen using uploaded splash.png (No White Screen!)
           if [ -f "splash.png" ]; then
             cp -f splash.png app/src/main/res/drawable/splash.png
             cp -f splash.png app/src/main/assets/splash.png
@@ -184,6 +176,16 @@ jobs:
             cp -f "$ICON_SRC" app/src/main/res/drawable/splash.png
             cp -f "$ICON_SRC" app/src/main/assets/splash.png
           fi
+
+          cat << 'EOF' > app/src/main/res/drawable/splash_screen_bg.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+              <item android:drawable="@color/white" />
+              <item android:gravity="center">
+                  <bitmap android:gravity="center" android:src="@drawable/splash" />
+              </item>
+          </layer-list>
+          EOF
 
           # 3. Native Block Screen Activity
           cat << 'EOF' > "app/src/main/java/$PKG_DIR/BlockOverlayActivity.java"
@@ -238,8 +240,7 @@ jobs:
                   title.setTypeface(Typeface.DEFAULT_BOLD);
                   title.setTextColor(Color.WHITE);
                   title.setGravity(Gravity.CENTER);
-                  LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
-                      LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                   tLp.topMargin = Math.round(10 * d);
                   title.setLayoutParams(tLp);
                   root.addView(title);
@@ -249,8 +250,7 @@ jobs:
                   sub.setTextSize(14f);
                   sub.setTextColor(Color.parseColor("#CBD5E1"));
                   sub.setGravity(Gravity.CENTER);
-                  LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
-                      LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                   sLp.topMargin = Math.round(10 * d);
                   sLp.bottomMargin = Math.round(32 * d);
                   sub.setLayoutParams(sLp);
@@ -266,8 +266,7 @@ jobs:
                   b1.setColor(Color.parseColor("#7C3AED"));
                   b1.setCornerRadius(99 * d);
                   stayBtn.setBackground(b1);
-                  LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(
-                      LinearLayout.LayoutParams.MATCH_PARENT, Math.round(50 * d));
+                  LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.round(50 * d));
                   b1Lp.bottomMargin = Math.round(12 * d);
                   stayBtn.setLayoutParams(b1Lp);
                   stayBtn.setOnClickListener(v -> {
@@ -290,8 +289,7 @@ jobs:
                   b2.setStroke(Math.round(1.2f * d), Color.parseColor("#6D28D9"));
                   b2.setCornerRadius(99 * d);
                   manageBtn.setBackground(b2);
-                  manageBtn.setLayoutParams(new LinearLayout.LayoutParams(
-                      LinearLayout.LayoutParams.MATCH_PARENT, Math.round(48 * d)));
+                  manageBtn.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.round(48 * d)));
                   manageBtn.setOnClickListener(v -> {
                       Intent i = new Intent(BlockOverlayActivity.this, MainActivity.class);
                       i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -407,7 +405,7 @@ jobs:
           EOF
           sed -i "s/__PKG_NAME__/$PKG_NAME/g" "app/src/main/java/$PKG_DIR/ZorenoBlockerService.java"
 
-          # 5. Background Notification Worker
+          # 5. Notification Worker (3 Channels: High DM, Silent, Promotional)
           cat << 'EOF' > "app/src/main/java/$PKG_DIR/ZorenoNotifWorker.java"
           package __PKG_NAME__;
           import android.app.NotificationChannel;
@@ -434,6 +432,7 @@ jobs:
 
           public class ZorenoNotifWorker extends Worker {
               public static final String CH_DM = "zoreno_dm_channel_v5";
+              public static final String CH_SILENT = "zoreno_silent_channel_v1";
               public static final String CH_PROMO = "zoreno_promo_channel_v1";
 
               public ZorenoNotifWorker(@NonNull Context context, @NonNull WorkerParameters params) {
@@ -512,16 +511,24 @@ jobs:
                   if (Build.VERSION.SDK_INT < 26) return;
                   try {
                       NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-                      NotificationChannel dm = new NotificationChannel(CH_DM, "Messages & Focus", NotificationManager.IMPORTANCE_HIGH);
+                      NotificationChannel dm = new NotificationChannel(CH_DM, "Messages & Focus Alerts", NotificationManager.IMPORTANCE_HIGH);
                       dm.enableVibration(true);
                       nm.createNotificationChannel(dm);
-                      NotificationChannel promo = new NotificationChannel(CH_PROMO, "Updates & Promotions", NotificationManager.IMPORTANCE_DEFAULT);
+
+                      NotificationChannel silent = new NotificationChannel(CH_SILENT, "Silent Updates", NotificationManager.IMPORTANCE_LOW);
+                      silent.setSound(null, null);
+                      silent.enableVibration(false);
+                      nm.createNotificationChannel(silent);
+
+                      NotificationChannel promo = new NotificationChannel(CH_PROMO, "Promotions & Offers", NotificationManager.IMPORTANCE_DEFAULT);
                       nm.createNotificationChannel(promo);
                   } catch (Exception ignored) {}
               }
-              public static void showNotif(Context ctx, String title, String body) { showNotifOnChannel(ctx, CH_DM, title, body); }
-              public static void showPromoNotif(Context ctx, String title, String body) { showNotifOnChannel(ctx, CH_PROMO, title, body); }
-              private static void showNotifOnChannel(Context ctx, String chId, String title, String body) {
+              public static void showNotif(Context ctx, String title, String body) { showNotifOnChannel(ctx, CH_DM, title, body, false); }
+              public static void showSilentNotif(Context ctx, String title, String body) { showNotifOnChannel(ctx, CH_SILENT, title, body, true); }
+              public static void showPromoNotif(Context ctx, String title, String body) { showNotifOnChannel(ctx, CH_PROMO, title, body, false); }
+
+              private static void showNotifOnChannel(Context ctx, String chId, String title, String body, boolean isSilent) {
                   try {
                       ensureChannels(ctx);
                       NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -533,8 +540,10 @@ jobs:
                           .setLargeIcon(BitmapFactory.decodeResource(ctx.getResources(), R.drawable.logo))
                           .setContentTitle(title).setContentText(body)
                           .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-                          .setPriority(CH_DM.equals(chId) ? NotificationCompat.PRIORITY_HIGH : NotificationCompat.PRIORITY_DEFAULT)
-                          .setDefaults(NotificationCompat.DEFAULT_ALL).setContentIntent(pi).setAutoCancel(true);
+                          .setPriority(isSilent ? NotificationCompat.PRIORITY_LOW : (CH_DM.equals(chId) ? NotificationCompat.PRIORITY_HIGH : NotificationCompat.PRIORITY_DEFAULT))
+                          .setSilent(isSilent)
+                          .setContentIntent(pi).setAutoCancel(true);
+                      if (!isSilent) b.setDefaults(NotificationCompat.DEFAULT_ALL);
                       nm.notify((int) (System.currentTimeMillis() & 0xfffffff), b.build());
                   } catch (Exception ignored) {}
               }
@@ -542,7 +551,7 @@ jobs:
           EOF
           sed -i "s/__PKG_NAME__/$PKG_NAME/g" "app/src/main/java/$PKG_DIR/ZorenoNotifWorker.java"
 
-          # 6. FCM Push Notification Service
+          # 6. FCM Push Service (DM + Silent + Promotional)
           cat << 'EOF' > "app/src/main/java/$PKG_DIR/ZorenoFirebaseMessagingService.java"
           package __PKG_NAME__;
           import android.content.Context;
@@ -558,8 +567,7 @@ jobs:
               }
               @Override public void onMessageReceived(@NonNull RemoteMessage remoteMessage) {
                   super.onMessageReceived(remoteMessage);
-                  String title = "Zoreno", body = "";
-                  boolean isPromo = false;
+                  String title = "Zoreno", body = "", type = "dm";
                   if (remoteMessage.getNotification() != null) {
                       if (remoteMessage.getNotification().getTitle() != null) title = remoteMessage.getNotification().getTitle();
                       if (remoteMessage.getNotification().getBody() != null) body = remoteMessage.getNotification().getBody();
@@ -568,10 +576,11 @@ jobs:
                   if (data != null && !data.isEmpty()) {
                       if (data.containsKey("title") && data.get("title") != null) title = data.get("title");
                       if (data.containsKey("body") && data.get("body") != null) body = data.get("body");
-                      if ("promo".equalsIgnoreCase(data.get("type"))) isPromo = true;
+                      if (data.containsKey("type") && data.get("type") != null) type = data.get("type");
                   }
                   if (body != null && !body.trim().isEmpty()) {
-                      if (isPromo) ZorenoNotifWorker.showPromoNotif(getApplicationContext(), title, body);
+                      if ("silent".equalsIgnoreCase(type)) ZorenoNotifWorker.showSilentNotif(getApplicationContext(), title, body);
+                      else if ("promo".equalsIgnoreCase(type)) ZorenoNotifWorker.showPromoNotif(getApplicationContext(), title, body);
                       else ZorenoNotifWorker.showNotif(getApplicationContext(), title, body);
                   }
               }
@@ -579,15 +588,36 @@ jobs:
           EOF
           sed -i "s/__PKG_NAME__/$PKG_NAME/g" "app/src/main/java/$PKG_DIR/ZorenoFirebaseMessagingService.java"
 
-          # 7. Patch MainActivity.java & AndroidManifest.xml
-          export ADMOB_APP_ID ADMOB_NATIVE_ID ADMOB_REWARDED_ID GOOGLE_WEB_CLIENT_ID
+          # 7. Patch MainActivity.java & AndroidManifest.xml (Auto-reads Google Web Client ID from google-services.json!)
+          export ADMOB_APP_ID ADMOB_NATIVE_ID ADMOB_REWARDED_ID
           python3 - << 'PYEOF'
-          import glob, os, re
+          import glob, json, os, re
 
           app_id = os.environ.get("ADMOB_APP_ID")
           native_id = os.environ.get("ADMOB_NATIVE_ID")
           rewarded_id = os.environ.get("ADMOB_REWARDED_ID")
-          web_client_id = os.environ.get("GOOGLE_WEB_CLIENT_ID")
+
+          # Auto-extract exact Web Client ID (client_type == 3) from google-services.json
+          web_client_id = ""
+          if os.path.exists("app/google-services.json"):
+              try:
+                  with open("app/google-services.json", "r", encoding="utf-8") as gf:
+                      gs = json.load(gf)
+                  for cl in gs.get("client", []):
+                      for oc in cl.get("oauth_client", []):
+                          if oc.get("client_type") == 3 and oc.get("client_id"):
+                              web_client_id = oc["client_id"]
+                              break
+                      if not web_client_id:
+                          for oc in cl.get("services", {}).get("appinvite_service", {}).get("other_platform_oauth_client", []):
+                              if oc.get("client_type") == 3 and oc.get("client_id"):
+                                  web_client_id = oc["client_id"]
+                                  break
+              except Exception:
+                  pass
+          if not web_client_id:
+              web_client_id = "315803761947-tmmgpr31drlu961n4pmo3h24c27alotv.apps.googleusercontent.com"
+          print("Using Google Web Client ID:", web_client_id)
 
           for java_file in glob.glob("app/src/main/java/**/MainActivity.java", recursive=True):
               with open(java_file, "r", encoding="utf-8", errors="ignore") as f:
@@ -622,7 +652,7 @@ jobs:
                   private com.google.android.gms.ads.rewarded.RewardedAd zorenoRewardedAd;
                   private boolean zorenoRewardLoading = false;
                   private com.google.android.gms.ads.nativead.NativeAd zorenoNativeAd;
-                  private static final int ZORENO_VERSION_CODE = 17;
+                  private static final int ZORENO_VERSION_CODE = 18;
 
                   private void checkSmartPlayStoreUpdate() {
                       new Thread(() -> {
@@ -821,6 +851,9 @@ jobs:
                                   String tok = acct.getIdToken().replace("'", "");
                                   webView.evaluateJavascript("if(window.onNativeGoogleToken)window.onNativeGoogleToken('" + tok + "');", null);
                               }
+                          } catch (com.google.android.gms.common.api.ApiException apiEx) {
+                              int code = apiEx.getStatusCode();
+                              if (webView != null) webView.evaluateJavascript("if(window.showToast)window.showToast('Google Sign-In error code: " + code + "');", null);
                           } catch (Exception e) {
                               if (webView != null) webView.evaluateJavascript("if(window.showToast)window.showToast('Google Sign-In failed');", null);
                           }
@@ -908,7 +941,7 @@ jobs:
                       }
                   });
 
-                  // Native Notification & Active UID Bridge (Fixes Background Notifications)
+                  // Native Notifications Bridge (DM + Silent + Promo + FCM Token)
                   webView.addJavascriptInterface(new Object() {
                       @android.webkit.JavascriptInterface
                       public void setActiveUid(String uid) {
@@ -917,8 +950,16 @@ jobs:
                           }
                       }
                       @android.webkit.JavascriptInterface
+                      public String getFcmToken() {
+                          return getSharedPreferences("ZorenoQuotaPrefs", MODE_PRIVATE).getString("zorenoFcmToken", "");
+                      }
+                      @android.webkit.JavascriptInterface
                       public void showLocalNotif(String title, String body) {
                           ZorenoNotifWorker.showNotif(getApplicationContext(), title, body);
+                      }
+                      @android.webkit.JavascriptInterface
+                      public void showSilentNotif(String title, String body) {
+                          ZorenoNotifWorker.showSilentNotif(getApplicationContext(), title, body);
                       }
                   }, "AndroidNotif");
 
@@ -944,7 +985,7 @@ jobs:
                       }
                   }, "AndroidAuth");
 
-                  // Native Focus App & Website Blocker Bridge (Real App Logos + Timer)
+                  // Native Focus App & Website Blocker Bridge
                   webView.addJavascriptInterface(new Object() {
                       @android.webkit.JavascriptInterface
                       public String getInstalledApps() {
@@ -1121,9 +1162,9 @@ jobs:
                   <item name="android:navigationBarColor">@android:color/transparent</item>
                   <item name="android:windowLightStatusBar">true</item>
                   <item name="android:fitsSystemWindows">false</item>
-                  <item name="android:windowBackground">#FFFFFF</item>
+                  <item name="android:windowBackground">@drawable/splash_screen_bg</item>
                   <item name="android:windowSplashScreenBackground" tools:targetApi="31">#FFFFFF</item>
-                  <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/ic_empty_splash</item>
+                  <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash</item>
               </style>
           </resources>
           EOF
@@ -1176,8 +1217,8 @@ jobs:
                   applicationId = "$APP_ID"
                   minSdk = 24
                   targetSdk = 36
-                  versionCode = 17
-                  versionName = "3.4.1"
+                  versionCode = 18
+                  versionName = "4.4.1"
               }
               signingConfigs {
                   create("release") {
@@ -1228,7 +1269,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: zoreno-v3.4.1-release
+          name: zoreno-v4.4.1-release
           path: |
             app/build/outputs/apk/**/*.apk
             app/build/outputs/bundle/**/*.aab
