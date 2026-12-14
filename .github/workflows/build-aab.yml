@@ -1,4 +1,4 @@
-name: Build Zoreno Android AAB & APK (v4.4.1 - Code 18)
+name: Build Zoreno Android AAB & APK (v5.4.1 - Code 19)
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
           gradle-version: '8.9'
           cache-disabled: true
 
-      - name: Build Zoreno Production v4.4.1 (Code 18)
+      - name: Build Zoreno Production v5.4.1 (Code 19)
         run: |
           ADMOB_APP_ID="ca-app-pub-5825754850490611~6362976717"
           ADMOB_NATIVE_ID="ca-app-pub-5825754850490611/9153217586"
@@ -66,13 +66,12 @@ jobs:
           cp *.java "app/src/main/java/$PKG_DIR/" 2>/dev/null || true
           [ -f "google-services.json" ] && cp -f google-services.json app/google-services.json || true
 
-          # Copy web files (NO duplicate MP3s in root assets -> saves ~11 MB!)
+          # Copy web files (no duplicate MP3s in root assets)
           cp *.html *.css *.js manifest.json *.png app/src/main/assets/ 2>/dev/null || true
           if [ -f "web.zip" ]; then
             find /tmp/zoreno_web_zip -type f \( -name "*.html" -o -name "*.css" -o -name "*.js" -o -name "manifest.json" \) -exec cp -f {} app/src/main/assets/ \;
           fi
 
-          # Copy MP3s ONCE into assets/sounds/
           if [ -d "sounds" ]; then
             cp -f sounds/*.mp3 app/src/main/assets/sounds/ 2>/dev/null || true
           else
@@ -159,6 +158,13 @@ jobs:
           EOF
           cp -f app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
 
+          cat << 'EOF' > app/src/main/res/drawable/ic_empty_splash.xml
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <size android:width="1dp" android:height="1dp"/>
+              <solid android:color="#00000000"/>
+          </shape>
+          EOF
+
           cat << 'EOF' > app/src/main/res/drawable/ic_stat_zoreno.xml
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="24dp" android:height="24dp"
@@ -168,7 +174,6 @@ jobs:
           </vector>
           EOF
 
-          # Native Splash Screen using uploaded splash.png (No White Screen!)
           if [ -f "splash.png" ]; then
             cp -f splash.png app/src/main/res/drawable/splash.png
             cp -f splash.png app/src/main/assets/splash.png
@@ -177,96 +182,189 @@ jobs:
             cp -f "$ICON_SRC" app/src/main/assets/splash.png
           fi
 
-          cat << 'EOF' > app/src/main/res/drawable/splash_screen_bg.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-              <item android:drawable="@color/white" />
-              <item android:gravity="center">
-                  <bitmap android:gravity="center" android:src="@drawable/splash" />
-              </item>
-          </layer-list>
-          EOF
-
-          # 3. Native Block Screen Activity
+          # 3. Glassmorphic Block Screen Activity (45103.jpg Design + Real Blocked App Icon)
           cat << 'EOF' > "app/src/main/java/$PKG_DIR/BlockOverlayActivity.java"
           package __PKG_NAME__;
           import android.content.Intent;
+          import android.graphics.Canvas;
           import android.graphics.Color;
+          import android.graphics.Paint;
+          import android.graphics.RectF;
           import android.graphics.Typeface;
+          import android.graphics.drawable.Drawable;
           import android.graphics.drawable.GradientDrawable;
           import android.os.Bundle;
           import android.view.Gravity;
+          import android.view.View;
           import android.widget.Button;
+          import android.widget.FrameLayout;
           import android.widget.ImageView;
           import android.widget.LinearLayout;
           import android.widget.TextView;
           import androidx.appcompat.app.AppCompatActivity;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
 
           public class BlockOverlayActivity extends AppCompatActivity {
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
+                  WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+                  getWindow().setStatusBarColor(Color.TRANSPARENT);
+                  getWindow().setNavigationBarColor(Color.TRANSPARENT);
+                  WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                  if (ctrl != null) { ctrl.setAppearanceLightStatusBars(false); ctrl.setAppearanceLightNavigationBars(false); }
+
                   String blockedName = getIntent().getStringExtra("blockedAppName");
+                  String blockedPkg = getIntent().getStringExtra("blockedPkg");
                   if (blockedName == null || blockedName.isEmpty()) blockedName = "This App";
 
                   float d = getResources().getDisplayMetrics().density;
                   LinearLayout root = new LinearLayout(this);
                   root.setOrientation(LinearLayout.VERTICAL);
                   root.setGravity(Gravity.CENTER);
-                  root.setPadding(Math.round(28 * d), Math.round(40 * d), Math.round(28 * d), Math.round(40 * d));
+                  root.setPadding(Math.round(24 * d), Math.round(48 * d), Math.round(24 * d), Math.round(36 * d));
                   root.setBackground(new GradientDrawable(
                       GradientDrawable.Orientation.TOP_BOTTOM,
-                      new int[]{ Color.parseColor("#0F0A1E"), Color.parseColor("#1E123B") }
+                      new int[]{ Color.parseColor("#130B29"), Color.parseColor("#241547"), Color.parseColor("#130B29") }
                   ));
 
-                  ImageView logo = new ImageView(this);
-                  logo.setImageResource(R.drawable.logo);
-                  LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(Math.round(84 * d), Math.round(84 * d));
-                  logoLp.bottomMargin = Math.round(22 * d);
-                  logo.setLayoutParams(logoLp);
-                  root.addView(logo);
+                  // Circular Zoreno Logo at top
+                  ImageView zLogo = new ImageView(this);
+                  zLogo.setImageResource(R.drawable.logo);
+                  zLogo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                  GradientDrawable zCircle = new GradientDrawable();
+                  zCircle.setShape(GradientDrawable.OVAL);
+                  zCircle.setColor(Color.parseColor("#2B1A54"));
+                  zLogo.setBackground(zCircle);
+                  zLogo.setClipToOutline(true);
+                  LinearLayout.LayoutParams zLp = new LinearLayout.LayoutParams(Math.round(76 * d), Math.round(76 * d));
+                  zLp.bottomMargin = Math.round(14 * d);
+                  zLogo.setLayoutParams(zLp);
+                  root.addView(zLogo);
 
                   TextView badge = new TextView(this);
-                  badge.setText("ZORENO FOCUS MODE ACTIVE");
-                  badge.setTextSize(12f);
+                  badge.setText("●  Zoreno Focus Mode Active");
+                  badge.setTextSize(13.5f);
                   badge.setTypeface(Typeface.DEFAULT_BOLD);
-                  badge.setTextColor(Color.parseColor("#C084FC"));
+                  badge.setTextColor(Color.parseColor("#E9D5FF"));
                   badge.setGravity(Gravity.CENTER);
+                  LinearLayout.LayoutParams bgLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  bgLp.bottomMargin = Math.round(22 * d);
+                  badge.setLayoutParams(bgLp);
                   root.addView(badge);
+
+                  // Frosted Glass Center Card
+                  LinearLayout card = new LinearLayout(this);
+                  card.setOrientation(LinearLayout.VERTICAL);
+                  card.setGravity(Gravity.CENTER_HORIZONTAL);
+                  card.setPadding(Math.round(22 * d), Math.round(26 * d), Math.round(22 * d), Math.round(22 * d));
+                  GradientDrawable cardBg = new GradientDrawable();
+                  cardBg.setColor(Color.parseColor("#26FFFFFF"));
+                  cardBg.setStroke(Math.round(1.2f * d), Color.parseColor("#4DFFFFFF"));
+                  cardBg.setCornerRadius(24 * d);
+                  card.setBackground(cardBg);
+                  LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  cLp.bottomMargin = Math.round(26 * d);
+                  card.setLayoutParams(cLp);
+
+                  // Blocked App Real Icon + Lock Badge
+                  FrameLayout appIconWrap = new FrameLayout(this);
+                  LinearLayout.LayoutParams aiLp = new LinearLayout.LayoutParams(Math.round(80 * d), Math.round(80 * d));
+                  aiLp.bottomMargin = Math.round(14 * d);
+                  appIconWrap.setLayoutParams(aiLp);
+
+                  ImageView appImg = new ImageView(this);
+                  FrameLayout.LayoutParams imgLp = new FrameLayout.LayoutParams(Math.round(70 * d), Math.round(70 * d), Gravity.CENTER);
+                  appImg.setLayoutParams(imgLp);
+                  GradientDrawable ringBg = new GradientDrawable();
+                  ringBg.setShape(GradientDrawable.OVAL);
+                  ringBg.setColor(Color.parseColor("#33FFFFFF"));
+                  ringBg.setStroke(Math.round(2 * d), Color.parseColor("#88FFFFFF"));
+                  appImg.setBackground(ringBg);
+                  appImg.setPadding(Math.round(8 * d), Math.round(8 * d), Math.round(8 * d), Math.round(8 * d));
+                  try {
+                      if (blockedPkg != null && !blockedPkg.isEmpty()) {
+                          Drawable dr = getPackageManager().getApplicationIcon(blockedPkg);
+                          appImg.setImageDrawable(dr);
+                      } else {
+                          appImg.setImageResource(R.drawable.logo);
+                      }
+                  } catch (Exception e) { appImg.setImageResource(R.drawable.logo); }
+                  appIconWrap.addView(appImg);
+
+                  TextView lockBadge = new TextView(this);
+                  lockBadge.setText("🔒");
+                  lockBadge.setTextSize(12f);
+                  lockBadge.setGravity(Gravity.CENTER);
+                  GradientDrawable lbBg = new GradientDrawable();
+                  lbBg.setShape(GradientDrawable.OVAL);
+                  lbBg.setColor(Color.parseColor("#475569"));
+                  lbBg.setStroke(Math.round(1.5f * d), Color.WHITE);
+                  lockBadge.setBackground(lbBg);
+                  FrameLayout.LayoutParams lbLp = new FrameLayout.LayoutParams(Math.round(26 * d), Math.round(26 * d), Gravity.BOTTOM | Gravity.END);
+                  lockBadge.setLayoutParams(lbLp);
+                  appIconWrap.addView(lockBadge);
+                  card.addView(appIconWrap);
 
                   TextView title = new TextView(this);
                   title.setText(blockedName + " is Blocked");
-                  title.setTextSize(24f);
+                  title.setTextSize(22f);
                   title.setTypeface(Typeface.DEFAULT_BOLD);
                   title.setTextColor(Color.WHITE);
                   title.setGravity(Gravity.CENTER);
-                  LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                  tLp.topMargin = Math.round(10 * d);
-                  title.setLayoutParams(tLp);
-                  root.addView(title);
+                  card.addView(title);
 
                   TextView sub = new TextView(this);
                   sub.setText("Stay in focus! Distracting apps are paused until your session ends.");
-                  sub.setTextSize(14f);
-                  sub.setTextColor(Color.parseColor("#CBD5E1"));
+                  sub.setTextSize(13.5f);
+                  sub.setTextColor(Color.parseColor("#E2E8F0"));
                   sub.setGravity(Gravity.CENTER);
                   LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                  sLp.topMargin = Math.round(10 * d);
-                  sLp.bottomMargin = Math.round(32 * d);
+                  sLp.topMargin = Math.round(8 * d);
+                  sLp.bottomMargin = Math.round(16 * d);
                   sub.setLayoutParams(sLp);
-                  root.addView(sub);
+                  card.addView(sub);
+
+                  // Semi-circle focus arc indicator
+                  View arcView = new View(this) {
+                      @Override protected void onDraw(Canvas canvas) {
+                          super.onDraw(canvas);
+                          float sw = 4f * d;
+                          Paint bgP = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          bgP.setStyle(Paint.Style.STROKE);
+                          bgP.setStrokeWidth(sw);
+                          bgP.setColor(Color.parseColor("#44FFFFFF"));
+                          bgP.setStrokeCap(Paint.Cap.ROUND);
+                          RectF rect = new RectF(sw, sw, getWidth() - sw, getHeight() * 1.9f);
+                          canvas.drawArc(rect, 180, 180, false, bgP);
+
+                          Paint fgP = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          fgP.setStyle(Paint.Style.STROKE);
+                          fgP.setStrokeWidth(sw);
+                          fgP.setColor(Color.parseColor("#C084FC"));
+                          fgP.setStrokeCap(Paint.Cap.ROUND);
+                          canvas.drawArc(rect, 210, 85, false, fgP);
+                      }
+                  };
+                  arcView.setLayoutParams(new LinearLayout.LayoutParams(Math.round(165 * d), Math.round(62 * d)));
+                  card.addView(arcView);
+
+                  root.addView(card);
 
                   Button stayBtn = new Button(this);
                   stayBtn.setText("Stay in Focus");
                   stayBtn.setAllCaps(false);
-                  stayBtn.setTextSize(15f);
+                  stayBtn.setTextSize(15.5f);
                   stayBtn.setTypeface(Typeface.DEFAULT_BOLD);
                   stayBtn.setTextColor(Color.WHITE);
-                  GradientDrawable b1 = new GradientDrawable();
-                  b1.setColor(Color.parseColor("#7C3AED"));
+                  GradientDrawable b1 = new GradientDrawable(
+                      GradientDrawable.Orientation.LEFT_RIGHT,
+                      new int[]{ Color.parseColor("#7C3AED"), Color.parseColor("#6D28D9") }
+                  );
                   b1.setCornerRadius(99 * d);
                   stayBtn.setBackground(b1);
-                  LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.round(50 * d));
+                  LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.round(52 * d));
                   b1Lp.bottomMargin = Math.round(12 * d);
                   stayBtn.setLayoutParams(b1Lp);
                   stayBtn.setOnClickListener(v -> {
@@ -281,15 +379,15 @@ jobs:
                   Button manageBtn = new Button(this);
                   manageBtn.setText("Manage / Stop Focus");
                   manageBtn.setAllCaps(false);
-                  manageBtn.setTextSize(14f);
+                  manageBtn.setTextSize(14.5f);
                   manageBtn.setTypeface(Typeface.DEFAULT_BOLD);
-                  manageBtn.setTextColor(Color.parseColor("#E2E8F0"));
+                  manageBtn.setTextColor(Color.WHITE);
                   GradientDrawable b2 = new GradientDrawable();
-                  b2.setColor(Color.parseColor("#2A1D4D"));
-                  b2.setStroke(Math.round(1.2f * d), Color.parseColor("#6D28D9"));
+                  b2.setColor(Color.parseColor("#24FFFFFF"));
+                  b2.setStroke(Math.round(1.2f * d), Color.parseColor("#55FFFFFF"));
                   b2.setCornerRadius(99 * d);
                   manageBtn.setBackground(b2);
-                  manageBtn.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.round(48 * d)));
+                  manageBtn.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.round(50 * d)));
                   manageBtn.setOnClickListener(v -> {
                       Intent i = new Intent(BlockOverlayActivity.this, MainActivity.class);
                       i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -340,14 +438,14 @@ jobs:
 
                   Set<String> blockedApps = parseJsonSet(sp.getString("blockedApps", "[]"));
                   if (blockedApps.contains(pkg)) {
-                      triggerBlockScreen(getAppLabel(pkg));
+                      triggerBlockScreen(getAppLabel(pkg), pkg);
                       return;
                   }
 
                   if (sp.getBoolean("webActive", false) && (pkg.contains("chrome") || pkg.contains("browser") || pkg.contains("firefox") || pkg.contains("opera") || pkg.contains("brave"))) {
                       Set<String> blockedWebs = parseJsonSet(sp.getString("blockedWebs", "[]"));
                       if (!blockedWebs.isEmpty() && isBlockedUrlVisible(getRootInActiveWindow(), blockedWebs)) {
-                          triggerBlockScreen("This Website");
+                          triggerBlockScreen("This Website", pkg);
                       }
                   }
               }
@@ -379,13 +477,14 @@ jobs:
                   return false;
               }
 
-              private void triggerBlockScreen(String appName) {
+              private void triggerBlockScreen(String appName, String pkg) {
                   long now = System.currentTimeMillis();
                   if (now - lastBlockMs < 1400L) return;
                   lastBlockMs = now;
                   try {
                       Intent i = new Intent(this, BlockOverlayActivity.class);
                       i.putExtra("blockedAppName", appName);
+                      i.putExtra("blockedPkg", pkg);
                       i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                       startActivity(i);
                   } catch (Exception ignored) {}
@@ -551,7 +650,7 @@ jobs:
           EOF
           sed -i "s/__PKG_NAME__/$PKG_NAME/g" "app/src/main/java/$PKG_DIR/ZorenoNotifWorker.java"
 
-          # 6. FCM Push Service (DM + Silent + Promotional)
+          # 6. FCM Push Service
           cat << 'EOF' > "app/src/main/java/$PKG_DIR/ZorenoFirebaseMessagingService.java"
           package __PKG_NAME__;
           import android.content.Context;
@@ -588,7 +687,7 @@ jobs:
           EOF
           sed -i "s/__PKG_NAME__/$PKG_NAME/g" "app/src/main/java/$PKG_DIR/ZorenoFirebaseMessagingService.java"
 
-          # 7. Patch MainActivity.java & AndroidManifest.xml (Auto-reads Google Web Client ID from google-services.json!)
+          # 7. Patch MainActivity.java & AndroidManifest.xml
           export ADMOB_APP_ID ADMOB_NATIVE_ID ADMOB_REWARDED_ID
           python3 - << 'PYEOF'
           import glob, json, os, re
@@ -597,7 +696,6 @@ jobs:
           native_id = os.environ.get("ADMOB_NATIVE_ID")
           rewarded_id = os.environ.get("ADMOB_REWARDED_ID")
 
-          # Auto-extract exact Web Client ID (client_type == 3) from google-services.json
           web_client_id = ""
           if os.path.exists("app/google-services.json"):
               try:
@@ -617,7 +715,6 @@ jobs:
                   pass
           if not web_client_id:
               web_client_id = "315803761947-tmmgpr31drlu961n4pmo3h24c27alotv.apps.googleusercontent.com"
-          print("Using Google Web Client ID:", web_client_id)
 
           for java_file in glob.glob("app/src/main/java/**/MainActivity.java", recursive=True):
               with open(java_file, "r", encoding="utf-8", errors="ignore") as f:
@@ -630,15 +727,17 @@ jobs:
               code = re.sub(r'\bproductDetailsList\.get\s*\(\s*0\s*\)', 'productDetailsList.getProductDetailsList().get(0)', code)
               code = re.sub(r'SplashScreen\.installSplashScreen\s*\(\s*this\s*\)\s*;', '', code)
 
+              # Inject WebViewAssetLoader + Fade-out Full-Screen Splash Overlay on Page Finish
               code = re.sub(
                   r'(new\s+(?:android\.webkit\.)?WebViewClient\s*\(\s*\)\s*\{)',
-                  r'\1\n        @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView view, android.webkit.WebResourceRequest request) { if (zorenoAssetLoader != null) { android.webkit.WebResourceResponse r = zorenoAssetLoader.shouldInterceptRequest(request.getUrl()); if (r != null) return r; } return super.shouldInterceptRequest(view, request); }',
+                  r'\1\n        @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView view, android.webkit.WebResourceRequest request) { if (zorenoAssetLoader != null) { android.webkit.WebResourceResponse r = zorenoAssetLoader.shouldInterceptRequest(request.getUrl()); if (r != null) return r; } return super.shouldInterceptRequest(view, request); }\n        @Override public void onPageFinished(android.webkit.WebView view, String url) { super.onPageFinished(view, url); hideNativeSplashOverlay(); }',
                   code,
                   count=1
               )
 
               extra_fields = r"""
                   private androidx.webkit.WebViewAssetLoader zorenoAssetLoader;
+                  private android.widget.ImageView zorenoSplashOverlay;
                   private androidx.activity.result.ActivityResultLauncher<android.content.Intent> zorenoFileChooserLauncher;
                   private androidx.activity.result.ActivityResultLauncher<android.content.Intent> zorenoGoogleSignInLauncher;
                   private androidx.activity.result.ActivityResultLauncher<androidx.activity.result.IntentSenderRequest> zorenoUpdateLauncher;
@@ -652,7 +751,50 @@ jobs:
                   private com.google.android.gms.ads.rewarded.RewardedAd zorenoRewardedAd;
                   private boolean zorenoRewardLoading = false;
                   private com.google.android.gms.ads.nativead.NativeAd zorenoNativeAd;
-                  private static final int ZORENO_VERSION_CODE = 18;
+                  private static final int ZORENO_VERSION_CODE = 19;
+
+                  private void showNativeSplashOverlay() {
+                      try {
+                          android.view.ViewGroup root = findViewById(android.R.id.content);
+                          if (root == null || zorenoSplashOverlay != null) return;
+                          zorenoSplashOverlay = new android.widget.ImageView(this);
+                          zorenoSplashOverlay.setImageResource(R.drawable.splash);
+                          zorenoSplashOverlay.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                          zorenoSplashOverlay.setBackgroundColor(android.graphics.Color.WHITE);
+                          root.addView(zorenoSplashOverlay, new android.view.ViewGroup.LayoutParams(
+                              android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                              android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                          ));
+                          new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this::hideNativeSplashOverlay, 4000);
+                      } catch (Exception ignored) {}
+                  }
+
+                  private void hideNativeSplashOverlay() {
+                      runOnUiThread(() -> {
+                          if (zorenoSplashOverlay != null) {
+                              final android.view.View v = zorenoSplashOverlay;
+                              zorenoSplashOverlay = null;
+                              v.animate().alpha(0f).setDuration(240).withEndAction(() -> {
+                                  try { ((android.view.ViewGroup) v.getParent()).removeView(v); } catch (Exception ignored) {}
+                              }).start();
+                          }
+                      });
+                  }
+
+                  private void requestStartupPermissions() {
+                      java.util.ArrayList<String> perms = new java.util.ArrayList<>();
+                      if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this, "android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                          perms.add("android.permission.POST_NOTIFICATIONS");
+                      }
+                      for (String p : new String[]{ android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.ACCESS_FINE_LOCATION }) {
+                          if (androidx.core.content.ContextCompat.checkSelfPermission(this, p) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                              perms.add(p);
+                          }
+                      }
+                      if (!perms.isEmpty()) {
+                          androidx.core.app.ActivityCompat.requestPermissions(this, perms.toArray(new String[0]), 101);
+                      }
+                  }
 
                   private void checkSmartPlayStoreUpdate() {
                       new Thread(() -> {
@@ -813,9 +955,7 @@ jobs:
                   if (icCtrl != null) { icCtrl.setAppearanceLightStatusBars(true); icCtrl.setAppearanceLightNavigationBars(true); }
 
                   ZorenoNotifWorker.ensureChannels(getApplicationContext());
-                  if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this, "android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                      androidx.core.app.ActivityCompat.requestPermissions(this, new String[]{"android.permission.POST_NOTIFICATIONS"}, 101);
-                  }
+                  requestStartupPermissions();
 
                   try {
                       android.content.SharedPreferences lsp = getSharedPreferences("ZorenoQuotaPrefs", MODE_PRIVATE);
@@ -893,6 +1033,7 @@ jobs:
                   code = re.sub(r'(super\.onCreate\s*\([^)]*\)\s*;)', lambda m: m.group(1) + "\n" + oncreate_patch, code, count=1)
 
               js_bridge = r"""
+                  showNativeSplashOverlay();
                   webView.setBackgroundColor(android.graphics.Color.WHITE);
                   webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
                   webView.getSettings().setTextZoom(100);
@@ -901,20 +1042,9 @@ jobs:
 
                   webView.setWebChromeClient(new android.webkit.WebChromeClient() {
                       @Override public void onPermissionRequest(final android.webkit.PermissionRequest request) {
-                          runOnUiThread(() -> {
-                              java.util.ArrayList<String> needed = new java.util.ArrayList<>();
-                              for (String r : request.getResources()) {
-                                  if (android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r) && androidx.core.content.ContextCompat.checkSelfPermission(MainActivity.this, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) needed.add(android.Manifest.permission.RECORD_AUDIO);
-                                  if (android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r) && androidx.core.content.ContextCompat.checkSelfPermission(MainActivity.this, android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) needed.add(android.Manifest.permission.CAMERA);
-                              }
-                              if (!needed.isEmpty()) androidx.core.app.ActivityCompat.requestPermissions(MainActivity.this, needed.toArray(new String[0]), 202);
-                              try { request.grant(request.getResources()); } catch (Exception ignored) {}
-                          });
+                          runOnUiThread(() -> { try { request.grant(request.getResources()); } catch (Exception ignored) {} });
                       }
                       @Override public void onGeolocationPermissionsShowPrompt(String origin, android.webkit.GeolocationPermissions.Callback cb) {
-                          if (androidx.core.content.ContextCompat.checkSelfPermission(MainActivity.this, android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                              androidx.core.app.ActivityCompat.requestPermissions(MainActivity.this, new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION}, 203);
-                          }
                           cb.invoke(origin, true, false);
                       }
                       @Override public boolean onShowFileChooser(android.webkit.WebView wv, android.webkit.ValueCallback<android.net.Uri[]> cb, FileChooserParams params) {
@@ -922,9 +1052,6 @@ jobs:
                           zorenoFilePathCallback = cb;
                           try {
                               if (params.isCaptureEnabled()) {
-                                  if (androidx.core.content.ContextCompat.checkSelfPermission(MainActivity.this, android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                      androidx.core.app.ActivityCompat.requestPermissions(MainActivity.this, new String[]{android.Manifest.permission.CAMERA}, 204);
-                                  }
                                   java.io.File photoFile = new java.io.File(getCacheDir(), "zoreno_cam_" + System.currentTimeMillis() + ".jpg");
                                   zorenoCameraPhotoUri = androidx.core.content.FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", photoFile);
                                   android.content.Intent camIntent = new android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
@@ -941,7 +1068,34 @@ jobs:
                       }
                   });
 
-                  // Native Notifications Bridge (DM + Silent + Promo + FCM Token)
+                  // Native External Maps & URL Opener (Fixes Shared Location Error)
+                  webView.addJavascriptInterface(new Object() {
+                      @android.webkit.JavascriptInterface
+                      public void openMap(String lat, String lng) {
+                          runOnUiThread(() -> {
+                              try {
+                                  android.net.Uri gmm = android.net.Uri.parse("geo:" + lat + "," + lng + "?q=" + lat + "," + lng + "(Shared+Location)");
+                                  android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW, gmm);
+                                  i.setPackage("com.google.android.apps.maps");
+                                  startActivity(i);
+                              } catch (Exception e) {
+                                  openExternalUrl("https://www.google.com/maps/search/?api=1&query=" + lat + "," + lng);
+                              }
+                          });
+                      }
+                      @android.webkit.JavascriptInterface
+                      public void openExternalUrl(String url) {
+                          runOnUiThread(() -> {
+                              try {
+                                  android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
+                                  i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                                  startActivity(i);
+                              } catch (Exception ignored) {}
+                          });
+                      }
+                  }, "AndroidSystem");
+
+                  // Native Notifications Bridge
                   webView.addJavascriptInterface(new Object() {
                       @android.webkit.JavascriptInterface
                       public void setActiveUid(String uid) {
@@ -1018,17 +1172,17 @@ jobs:
                           return arr.toString();
                       }
                       @android.webkit.JavascriptInterface
+                      public void openAccessibilitySettings() {
+                          runOnUiThread(() -> {
+                              try { startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); } catch (Exception ignored) {}
+                          });
+                      }
+                      @android.webkit.JavascriptInterface
                       public void setBlockedApps(String appsJson, boolean active, long endTimeMs) {
                           getSharedPreferences("ZorenoBlockerPrefs", MODE_PRIVATE).edit()
                               .putString("blockedApps", appsJson != null ? appsJson : "[]")
                               .putBoolean("isActive", active)
                               .putLong("endTimeMs", endTimeMs).apply();
-                          if (active && !isBlockerServiceEnabled()) {
-                              runOnUiThread(() -> {
-                                  android.widget.Toast.makeText(MainActivity.this, "Enable 'Zoreno' in Accessibility to block apps", android.widget.Toast.LENGTH_LONG).show();
-                                  try { startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); } catch (Exception ignored) {}
-                              });
-                          }
                       }
                       @android.webkit.JavascriptInterface
                       public void setBlockedWebsites(String websJson, boolean active) {
@@ -1060,7 +1214,7 @@ jobs:
                       }
                   }, "AndroidAds");
 
-                  // Silent Downloader
+                  // Silent Downloader (Saves directly to Pictures/Zoreno & Downloads/Zoreno)
                   webView.addJavascriptInterface(new Object() {
                       @android.webkit.JavascriptInterface
                       public void saveBase64(String base64OrUrl, String fileName) {
@@ -1068,8 +1222,9 @@ jobs:
                               String pure = base64OrUrl.contains(",") ? base64OrUrl.split(",")[1] : base64OrUrl;
                               byte[] bytes = android.util.Base64.decode(pure, android.util.Base64.DEFAULT);
                               String safeName = (fileName != null && !fileName.isEmpty()) ? fileName : ("Zoreno_" + System.currentTimeMillis() + ".jpg");
-                              boolean isImg = safeName.endsWith(".jpg") || safeName.endsWith(".png");
-                              String mime = safeName.endsWith(".pdf") ? "application/pdf" : (safeName.endsWith(".vcf") ? "text/vcard" : "image/jpeg");
+                              String lower = safeName.toLowerCase();
+                              boolean isImg = lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp");
+                              String mime = lower.endsWith(".pdf") ? "application/pdf" : (lower.endsWith(".png") ? "image/png" : (lower.endsWith(".webp") ? "image/webp" : "image/jpeg"));
                               if (android.os.Build.VERSION.SDK_INT >= 29) {
                                   android.content.ContentValues cv = new android.content.ContentValues();
                                   cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, safeName);
@@ -1077,7 +1232,15 @@ jobs:
                                   cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, isImg ? (android.os.Environment.DIRECTORY_PICTURES + "/Zoreno") : (android.os.Environment.DIRECTORY_DOWNLOADS + "/Zoreno"));
                                   android.net.Uri col = isImg ? android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI : android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
                                   android.net.Uri uri = getContentResolver().insert(col, cv);
-                                  if (uri != null) try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) { if (os != null) os.write(bytes); }
+                                  if (uri != null) {
+                                      try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) { if (os != null) os.write(bytes); }
+                                  }
+                              } else {
+                                  java.io.File dir = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(isImg ? android.os.Environment.DIRECTORY_PICTURES : android.os.Environment.DIRECTORY_DOWNLOADS), "Zoreno");
+                                  if (!dir.exists()) dir.mkdirs();
+                                  java.io.File outF = new java.io.File(dir, safeName);
+                                  try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outF)) { fos.write(bytes); }
+                                  android.media.MediaScannerConnection.scanFile(MainActivity.this, new String[]{ outF.getAbsolutePath() }, new String[]{ mime }, null);
                               }
                           } catch (Exception ignored) {}
                       }
@@ -1162,9 +1325,9 @@ jobs:
                   <item name="android:navigationBarColor">@android:color/transparent</item>
                   <item name="android:windowLightStatusBar">true</item>
                   <item name="android:fitsSystemWindows">false</item>
-                  <item name="android:windowBackground">@drawable/splash_screen_bg</item>
+                  <item name="android:windowBackground">#FFFFFF</item>
                   <item name="android:windowSplashScreenBackground" tools:targetApi="31">#FFFFFF</item>
-                  <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash</item>
+                  <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/ic_empty_splash</item>
               </style>
           </resources>
           EOF
@@ -1217,8 +1380,8 @@ jobs:
                   applicationId = "$APP_ID"
                   minSdk = 24
                   targetSdk = 36
-                  versionCode = 18
-                  versionName = "4.4.1"
+                  versionCode = 19
+                  versionName = "5.4.1"
               }
               signingConfigs {
                   create("release") {
@@ -1269,7 +1432,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: zoreno-v4.4.1-release
+          name: zoreno-v5.4.1-release
           path: |
             app/build/outputs/apk/**/*.apk
             app/build/outputs/bundle/**/*.aab
