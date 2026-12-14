@@ -23,7 +23,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-          cache-disabled: true
+          cache-disabled: false 
 
       - name: Build Zoreno Production v5.4.1 (Code 19)
         run: |
